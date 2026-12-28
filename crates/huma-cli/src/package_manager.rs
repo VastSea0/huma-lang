@@ -118,15 +118,10 @@ const MAX_PACKAGE_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DEPENDENCIES: usize = 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
+const LOCAL_PACKAGE_SOURCE_ENV: &str = "HUMA_PAKET_KAYNAK_DIZINI";
+
 /// Kaynak ağacında dağıtılan ve yerel olarak kurulabilen paketler.
-const BUILTIN_PACKAGES: &[&str] = &[
-    "nlp_temel",
-    "nlp_ileri",
-    "yapay_zeka",
-    "ag_istekleri",
-    "huma_sunucu",
-    "huma_sqlite",
-];
+const BUILTIN_PACKAGES: &[&str] = &["ag_istekleri", "huma_sunucu", "huma_sqlite"];
 
 /// Paket adları ve dosya yollarında izin verilmeyen kalıplar
 const FORBIDDEN_PATH_PATTERNS: &[&str] = &["..", "//", "\\", "\0", "~"];
@@ -1290,21 +1285,35 @@ fn validate_package_tree(package_path: &Path, meta: &PaketMetadata) -> Result<()
     Ok(())
 }
 
+fn find_override_package(name: &str) -> Option<PathBuf> {
+    let dir = std::env::var_os(LOCAL_PACKAGE_SOURCE_ENV)?;
+    let candidate = Path::new(&dir).join(name);
+    if candidate.join("huma.json").exists() || candidate.join("paket.json").exists() {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
 fn load_local_package(name: &str, trusted: bool) -> Result<ResolvedPackage> {
     sanitize_package_name(name)?;
-    if !BUILTIN_PACKAGES.contains(&name) {
-        return Err(anyhow!(
-            "Paket '{}' bulunamadı. Yerel kaynak ağacında dağıtılan paketler: {}",
-            name,
-            BUILTIN_PACKAGES.join(", ")
-        ));
-    }
-    let source_path = find_local_package(name).ok_or_else(|| {
-        anyhow!(
-            "'{}' yerel kaynak ağacında bulunamadı. 0.6.0 uzak indirme yapmaz.",
-            name
-        )
-    })?;
+    let source_path = if let Some(override_path) = find_override_package(name) {
+        override_path
+    } else {
+        if !BUILTIN_PACKAGES.contains(&name) {
+            return Err(anyhow!(
+                "Paket '{}' bulunamadı. Yerel kaynak ağacında dağıtılan paketler: {}",
+                name,
+                BUILTIN_PACKAGES.join(", ")
+            ));
+        }
+        find_local_package(name).ok_or_else(|| {
+            anyhow!(
+                "'{}' yerel kaynak ağacında bulunamadı. 0.6.0 uzak indirme yapmaz.",
+                name
+            )
+        })?
+    };
     let metadata_path = package_metadata_path(&source_path)?;
     let metadata_text = read_text_limited(&metadata_path, MAX_METADATA_BYTES, "Paket metadata'sı")?;
     let meta: PaketMetadata = serde_json::from_str(&metadata_text).with_context(|| {
@@ -2510,7 +2519,7 @@ mod tests {
     fn uzak_paket_kaynaklari_taninir() {
         assert!(uzak_paket_girdisi_mi("github.com/kullanici/paket"));
         assert!(uzak_paket_girdisi_mi("https://example.com/paket"));
-        assert!(!uzak_paket_girdisi_mi("nlp_temel"));
+        assert!(!uzak_paket_girdisi_mi("huma_sqlite"));
     }
 
     #[test]

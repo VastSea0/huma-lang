@@ -98,6 +98,6 @@ tepe bellek komutu henüz normatif değildir.
 
 Çekirdek; sınırsız işi “hız” adına kabul etmez. Varsayılan 10 milyon yürütme
 adımı, 32 çağrı derinliği, 16 MiB çıktı ve 1 milyon koleksiyon öğesi sınırına
-sahiptir. Matris/tensor, tokenizer, regex, dosya, HTTP, SQL ve dış süreç
+sahiptir. Regex, dosya, HTTP, SQL ve dış süreç
 işlemleri kendi boyut veya süre sınırlarını uygular. Bu sınırlar benchmark’tan
 ayrıdır ve güvenlik sözleşmesinin parçasıdır.

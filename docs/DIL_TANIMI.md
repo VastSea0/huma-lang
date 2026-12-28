@@ -332,9 +332,8 @@ yaşam döngüsü `ffi_yükle`/`ffi_boşalt` ile yönetilir.
 
 Varsayılan yürütme sınırları 10.000.000 adım, 32 iç içe çağrı, 16 MiB dil
 çıktısı ve tek koleksiyon literalinde 1.000.000 öğedir. Kaynak ve bytecode
-payload’u 64 MiB ile sınırlıdır. Dosya, ağ, süreç, SQL, tensor, matris, regex,
-tokenizer ve benzeri yerleşikler ayrıca işlemine uygun boyut, süre ve öğe
-sınırları uygular. Sınır aşımı sessiz kısaltma değil yakalanabilir hata üretir.
+payload’u 64 MiB ile sınırlıdır. Dosya, ağ, süreç, SQL ve regex
+işlemleri ayrıca işlemine uygun boyut, süre ve öğe sınırları uygular. Sınır aşımı sessiz kısaltma değil yakalanabilir hata üretir.
 
 Kaynakta komut ve ifade iç içe geçmesi (bloklar, parantezler, tekli
 işlemler, ikili işlem zincirleri, erişim/çağrı zincirleri ve koleksiyon

@@ -1,10 +1,10 @@
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn run_huma(project: &PathBuf, arguments: &[&str]) -> Output {
+fn run_huma(project: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_huma"))
         .args(arguments)
         .current_dir(project)
@@ -21,6 +21,43 @@ fn assert_success(output: &Output, operation: &str) {
     );
 }
 
+fn run_huma_with_source(project: &Path, source_dir: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_huma"))
+        .args(arguments)
+        .env("HUMA_PAKET_KAYNAK_DIZINI", source_dir)
+        .current_dir(project)
+        .output()
+        .expect("Hüma CLI başlatılmalı")
+}
+
+fn create_test_package(
+    repo: &Path,
+    name: &str,
+    version: &str,
+    deps: serde_json::Value,
+    entry_code: &str,
+) {
+    let dir = repo.join(name);
+    fs::create_dir_all(&dir).expect("Test paketi dizini oluşturulmalı");
+    let manifest = serde_json::json!({
+        "ad": name,
+        "surum": version,
+        "aciklama": format!("{name} test paketi"),
+        "yazar": "Test",
+        "giris": format!("{name}.hb"),
+        "huma_surum": ">=0.6.0",
+        "bagimliliklar": deps,
+        "betikler": {},
+        "lisans": "MIT"
+    });
+    fs::write(
+        dir.join("huma.json"),
+        serde_json::to_vec_pretty(&manifest).expect("Manifest serileştirilmeli"),
+    )
+    .expect("Test paketi manifesti yazılmalı");
+    fs::write(dir.join(format!("{name}.hb")), entry_code).expect("Test paketi girişi yazılmalı");
+}
+
 #[test]
 fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
     let nonce = SystemTime::now()
@@ -32,26 +69,42 @@ fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
         .and_then(|path| path.parent())
         .expect("Workspace kökü bulunmalı")
         .to_path_buf();
-    let project =
+    let base =
         workspace
             .join("target")
             .join(format!("huma_package_e2e_{}_{}", std::process::id(), nonce));
+    let project = base.join("proje");
+    let repo = base.join("depo");
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
+    create_test_package(
+        &repo,
+        "temel_pkg",
+        "1.0.0",
+        serde_json::json!({}),
+        "selam fonksiyon olsun { \"merhaba\"'yı döndür }\n",
+    );
+    create_test_package(
+        &repo,
+        "ust_pkg",
+        "1.0.0",
+        serde_json::json!({ "temel_pkg": "^1.0.0" }),
+        "\"temel_pkg\"'i yükle\n",
+    );
 
     let initialize = run_huma(&project, &["ilkle"]);
     assert_success(&initialize, "Proje ilkleme");
 
-    let unsigned = run_huma(&project, &["kur", "nlp_ileri"]);
+    let unsigned = run_huma_with_source(&project, &repo, &["kur", "ust_pkg"]);
     assert!(
         !unsigned.status.success(),
         "İmzasız paket açık güven onayı olmadan kurulmamalı"
     );
     assert!(String::from_utf8_lossy(&unsigned.stderr).contains("Ed25519 imzası taşımıyor"));
 
-    let install = run_huma(&project, &["kur", "nlp_ileri", "--güvenilir"]);
+    let install = run_huma_with_source(&project, &repo, &["kur", "ust_pkg", "--güvenilir"]);
     assert_success(&install, "Geçişli paket kurulumu");
-    assert!(project.join("huma_modulleri/nlp_temel").is_dir());
-    assert!(project.join("huma_modulleri/nlp_ileri").is_dir());
+    assert!(project.join("huma_modulleri/temel_pkg").is_dir());
+    assert!(project.join("huma_modulleri/ust_pkg").is_dir());
 
     let lock: Value = serde_json::from_slice(
         &fs::read(project.join("huma.lock")).expect("Kilit dosyası okunmalı"),
@@ -60,14 +113,14 @@ fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
     let packages = lock["paketler"]
         .as_object()
         .expect("Kilit paket haritası taşımalı");
-    assert!(packages.contains_key("nlp_temel"));
-    assert!(packages.contains_key("nlp_ileri"));
-    assert_eq!(packages["nlp_ileri"]["kaynak"], "yerel-imzasız-güvenilir");
+    assert!(packages.contains_key("temel_pkg"));
+    assert!(packages.contains_key("ust_pkg"));
+    assert_eq!(packages["ust_pkg"]["kaynak"], "yerel-imzasız-güvenilir");
 
     let verify = run_huma(&project, &["paket", "doğrula"]);
     assert_success(&verify, "Paket doğrulama");
 
-    let dependent_remove = run_huma(&project, &["paket", "sil", "nlp_temel"]);
+    let dependent_remove = run_huma(&project, &["paket", "sil", "temel_pkg"]);
     assert!(
         !dependent_remove.status.success(),
         "Kullanımdaki geçişli bağımlılık kaldırılamamalı"
@@ -75,15 +128,26 @@ fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
     assert!(String::from_utf8_lossy(&dependent_remove.stderr).contains("bağımlı"));
 
     assert_success(
-        &run_huma(&project, &["paket", "sil", "nlp_ileri"]),
+        &run_huma(&project, &["paket", "sil", "ust_pkg"]),
         "Kök paket kaldırma",
     );
     assert_success(
-        &run_huma(&project, &["paket", "sil", "nlp_temel"]),
+        &run_huma(&project, &["paket", "sil", "temel_pkg"]),
         "Artık kullanılmayan bağımlılığı kaldırma",
     );
 
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
+    // Gerçek yerleşik sistem paketleri de kurulabilmeli.
+    assert_success(
+        &run_huma(&project, &["kur", "huma_sqlite", "--güvenilir"]),
+        "Yerleşik huma_sqlite kurulumu",
+    );
+    assert!(project.join("huma_modulleri/huma_sqlite").is_dir());
+    assert_success(
+        &run_huma(&project, &["paket", "sil", "huma_sqlite"]),
+        "Yerleşik huma_sqlite kaldırma",
+    );
+
+    fs::remove_dir_all(&base).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
@@ -423,7 +487,7 @@ fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     assert_success(&run_huma(&project, &["ilkle"]), "Proje ilkleme");
     assert_success(
-        &run_huma(&project, &["kur", "nlp_temel", "--güvenilir"]),
+        &run_huma(&project, &["kur", "huma_sqlite", "--güvenilir"]),
         "Paket kurulumu",
     );
     assert_success(
@@ -432,7 +496,7 @@ fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
     );
 
     // Kurulu paketin bir dosyası kilitten sonra değiştirilir.
-    let package_dir = project.join("huma_modulleri/nlp_temel");
+    let package_dir = project.join("huma_modulleri/huma_sqlite");
     let entry = fs::read_dir(&package_dir)
         .expect("Paket dizini okunmalı")
         .map(|entry| entry.expect("Girdi okunmalı").path())

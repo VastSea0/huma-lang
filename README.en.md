@@ -5,11 +5,10 @@ preserves Turkish grammar. Its current priority is not AI or any other domain
 library; it is the correct, fast, secure, and versioned language/runtime base
 needed to support a broad library ecosystem later.
 
-The AI, NLP, GUI, networking, and data libraries currently in this repository
-are experimental verification material. They are not stable public APIs and do
-not constrain the core architecture. The canonical direction and release gates
-are defined in the [Engineering Constitution](docs/MUHENDISLIK_ANAYASASI.md)
-(Turkish).
+The networking, file, and SQLite adapters currently in this repository are
+experimental verification material and do not constrain the core architecture.
+The canonical direction and release gates are defined in the [Engineering
+Constitution](docs/MUHENDISLIK_ANAYASASI.md) (Turkish).
 
 [Türkçe README](README.md)
 

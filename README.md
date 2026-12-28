@@ -5,10 +5,10 @@ zemini olarak geliştirilmektedir. Projenin bugünkü odağı AI veya başka bir
 kütüphanesi üretmek değil; ileride binlerce güvenilir kütüphaneyi taşıyabilecek
 doğru, hızlı, güvenli ve sürümlenebilir dil/runtime mimarisini kurmaktır.
 
-Depodaki mevcut AI, NLP, GUI, ağ ve veri kütüphaneleri deneysel doğrulama
-malzemesidir. Kamu API'si sayılmaz ve çekirdek tasarımı kısıtlamaz. Ürün yönü,
-değişmezler ve kabul kapıları [Hüma Mühendislik
-Anayasası](docs/MUHENDISLIK_ANAYASASI.md) belgesinde tanımlıdır.
+Depodaki mevcut ağ, dosya ve SQLite adaptörleri deneysel doğrulama
+malzemesidir; çekirdek tasarımı kısıtlamaz. Ürün yönü, değişmezler ve kabul
+kapıları [Hüma Mühendislik Anayasası](docs/MUHENDISLIK_ANAYASASI.md) belgesinde
+tanımlıdır.
 
 [English README](README.en.md)
 
@@ -142,8 +142,7 @@ katmanlarında yaşayacaktır.
 Çalışma alanındaki fiziksel sınırlar: `huma-syntax`, `huma-bytecode`,
 `huma-runtime`, `huma-vm`, `huma-compiler` ve `huma-hmi` zemin katmanlarıdır;
 `huma-stdlib-file`, `huma-stdlib-net`, `huma-stdlib-process`,
-`huma-stdlib-sqlite`, `huma-stdlib-native` ve `huma-stdlib-ai` yalnız
-adaptördür.
+`huma-stdlib-sqlite` ve `huma-stdlib-native` yalnız adaptördür.
 `huma-core` geriye dönük uyumluluk şemsiyesidir; bu ayrımı ortadan kaldıran bir
 çekirdek bağımlılığı değildir.
 

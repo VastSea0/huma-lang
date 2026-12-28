@@ -7,13 +7,6 @@
 pub mod compiler {
     pub use huma_compiler::Derleyici;
 }
-pub mod autograd {
-    pub use huma_stdlib_ai::autograd::*;
-}
-
-pub mod ai {
-    pub use huma_stdlib_ai::*;
-}
 
 pub mod capability {
     pub use huma_runtime::capability::*;
@@ -53,10 +46,6 @@ pub mod limits {
 
 pub mod semantics {
     pub use huma_runtime::semantics::*;
-}
-
-pub mod tokenizer {
-    pub use huma_stdlib_ai::tokenizer::*;
 }
 
 pub mod value {
@@ -107,14 +96,13 @@ pub mod builtin_files {
 }
 
 /// Yorumlayıcı ve VM'in ortak standart kütüphane yerleşiklerini kaydeder:
-/// AI, dosya, native/HMI, ağ, süreç ve SQLite. Yetenek denetimleri her
+/// dosya, native/HMI, ağ, süreç ve SQLite. Yetenek denetimleri her
 /// yerleşiğin içindedir; kayıt yeteneği açmaz. Süreç içi FFI yalnız
 /// `guvenilir_ffi` ile eklenir.
 pub fn standart_kutuphaneleri_kaydet(
     globals: &mut std::collections::HashMap<String, value::Deger>,
     guvenilir_ffi: bool,
 ) {
-    huma_stdlib_ai::kayit_et(globals);
     huma_stdlib_file::kayit_et(globals);
     huma_stdlib_native::kayit_et(globals);
     if guvenilir_ffi {
@@ -143,7 +131,6 @@ mod tests {
         let mut yorumlayici = interpreter::Yorumlayici::new().with_output_buffer(Rc::clone(&buf));
         file::kayit_et(&mut yorumlayici.global_degiskenler);
         ffi::kayit_et(&mut yorumlayici.global_degiskenler);
-        ai::kayit_et(&mut yorumlayici.global_degiskenler);
         sqlite::kayit_et(&mut yorumlayici.global_degiskenler);
         net::yorumlayiciyi_yapilandir(&mut yorumlayici);
         process::kayit_et(&mut yorumlayici.global_degiskenler);
@@ -166,7 +153,6 @@ mod tests {
         let mut yorumlayici = interpreter::Yorumlayici::new();
         file::kayit_et(&mut yorumlayici.global_degiskenler);
         ffi::kayit_et(&mut yorumlayici.global_degiskenler);
-        ai::kayit_et(&mut yorumlayici.global_degiskenler);
         sqlite::kayit_et(&mut yorumlayici.global_degiskenler);
         net::yorumlayiciyi_yapilandir(&mut yorumlayici);
         process::kayit_et(&mut yorumlayici.global_degiskenler);
@@ -756,119 +742,6 @@ mod tests {
         "#,
         );
         assert_eq!(out.trim(), "15");
-    }
-
-    // ─────────────────────────────────────────────
-    // Autograd unit testleri
-    // ─────────────────────────────────────────────
-
-    #[test]
-    fn autograd_tensor_olustur() {
-        let mut graf = autograd::AutogradGraph::new();
-        let t = graf
-            .tensor_olustur(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], true)
-            .expect("Geçerli tensor oluşturulmalı");
-        assert_eq!(t.satirlar, 2);
-        assert_eq!(t.sutunlar, 3);
-        assert!(t.requires_grad);
-        let veri = t.veri.lock().unwrap();
-        assert_eq!(*veri, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
-    }
-
-    #[test]
-    fn autograd_topla_ileri() {
-        let mut graf = autograd::AutogradGraph::new();
-        let a = graf
-            .tensor_olustur(1, 3, vec![1.0, 2.0, 3.0], true)
-            .expect("Sol tensor oluşturulmalı");
-        let b = graf
-            .tensor_olustur(1, 3, vec![4.0, 5.0, 6.0], true)
-            .expect("Sağ tensor oluşturulmalı");
-        let c = graf.topla(&a, &b).expect("Tensorlar toplanmalı");
-        let veri = c.veri.lock().unwrap();
-        assert_eq!(*veri, vec![5.0, 7.0, 9.0]);
-    }
-
-    #[test]
-    fn autograd_topla_geri_yayilim() {
-        let mut graf = autograd::AutogradGraph::new();
-        let a = graf
-            .tensor_olustur(1, 2, vec![1.0, 2.0], true)
-            .expect("Sol tensor oluşturulmalı");
-        let b = graf
-            .tensor_olustur(1, 2, vec![3.0, 4.0], true)
-            .expect("Sağ tensor oluşturulmalı");
-        let c = graf.topla(&a, &b).expect("Tensorlar toplanmalı");
-        let c_id = c.id;
-        let a_id = a.id;
-        let b_id = b.id;
-        graf.backward(c_id).unwrap();
-        // Add geri yayılımında hem a hem b gradyanı 1.0 olmalı
-        let ga: Vec<f64> = graf.nodes[&a_id].gradyan.lock().unwrap().clone();
-        let gb: Vec<f64> = graf.nodes[&b_id].gradyan.lock().unwrap().clone();
-        assert_eq!(ga, vec![1.0, 1.0]);
-        assert_eq!(gb, vec![1.0, 1.0]);
-    }
-
-    #[test]
-    fn autograd_matmul_ileri() {
-        let mut graf = autograd::AutogradGraph::new();
-        // 2x3 * 3x1 = 2x1
-        let a = graf
-            .tensor_olustur(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], true)
-            .expect("Sol tensor oluşturulmalı");
-        let b = graf
-            .tensor_olustur(3, 1, vec![1.0, 0.0, -1.0], true)
-            .expect("Sağ tensor oluşturulmalı");
-        let c = graf.matris_carp(&a, &b).expect("MatMul başarısız oldu");
-        let veri = c.veri.lock().unwrap();
-        // [1*1+2*0+3*(-1), 4*1+5*0+6*(-1)] = [-2, -2]
-        assert_eq!(*veri, vec![-2.0, -2.0]);
-    }
-
-    #[test]
-    fn autograd_matmul_boyut_uyumsuzlugu() {
-        let mut graf = autograd::AutogradGraph::new();
-        let a = graf
-            .tensor_olustur(2, 3, vec![0.0; 6], false)
-            .expect("Sol tensor oluşturulmalı");
-        let b = graf
-            .tensor_olustur(2, 2, vec![0.0; 4], false)
-            .expect("Sağ tensor oluşturulmalı");
-        let sonuc = graf.matris_carp(&a, &b);
-        assert!(sonuc.is_err(), "Boyut uyumsuzluğu hata döndürmeli");
-    }
-
-    #[test]
-    fn autograd_relu_ileri() {
-        let mut graf = autograd::AutogradGraph::new();
-        let a = graf
-            .tensor_olustur(1, 4, vec![-2.0, -1.0, 0.0, 3.0], true)
-            .expect("Tensor oluşturulmalı");
-        let r = graf.relu(&a).expect("ReLU çalışmalı");
-        let veri = r.veri.lock().unwrap();
-        assert_eq!(*veri, vec![0.0, 0.0, 0.0, 3.0]);
-    }
-
-    #[test]
-    fn autograd_relu_geri_yayilim() {
-        let mut graf = autograd::AutogradGraph::new();
-        let a = graf
-            .tensor_olustur(1, 4, vec![-1.0, 2.0, -3.0, 4.0], true)
-            .expect("Tensor oluşturulmalı");
-        let r = graf.relu(&a).expect("ReLU çalışmalı");
-        let r_id = r.id;
-        let a_id = a.id;
-        graf.backward(r_id).unwrap();
-        // ReLU: pozitif değerlerin gradyanı 1, negatiflerin 0
-        let ga: Vec<f64> = graf.nodes[&a_id].gradyan.lock().unwrap().clone();
-        assert_eq!(ga, vec![0.0, 1.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn autograd_statik_graf_alinabiilir() {
-        // Global static AUTOGRAD_GRAF kilit alınabilmeli
-        let _graf = autograd::AUTOGRAD_GRAF.lock().unwrap();
     }
 
     // ─────────────────────────────────────────────

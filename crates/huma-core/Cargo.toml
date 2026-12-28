@@ -12,7 +12,6 @@ huma-syntax = { path = "../huma-syntax" }
 huma-bytecode = { path = "../huma-bytecode" }
 huma-hmi = { path = "../huma-hmi" }
 huma-stdlib = { path = "../huma-stdlib" }
-huma-stdlib-ai = { path = "../huma-stdlib-ai" }
 huma-stdlib-file = { path = "../huma-stdlib-file" }
 huma-runtime = { path = "../huma-runtime" }
 huma-stdlib-native = { path = "../huma-stdlib-native" }

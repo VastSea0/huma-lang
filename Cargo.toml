@@ -5,7 +5,6 @@ members = [
     "crates/huma-bytecode",
     "crates/huma-hmi",
     "crates/huma-stdlib",
-    "crates/huma-stdlib-ai",
     "crates/huma-stdlib-file",
     "crates/huma-runtime",
     "crates/huma-stdlib-native",

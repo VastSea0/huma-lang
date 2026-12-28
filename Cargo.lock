@@ -1043,7 +1043,6 @@ dependencies = [
  "huma-compiler",
  "huma-core",
  "huma-hmi",
- "huma-stdlib-ai",
  "huma-stdlib-file",
  "huma-stdlib-native",
  "huma-stdlib-net",
@@ -1091,7 +1090,6 @@ dependencies = [
  "huma-hmi",
  "huma-runtime",
  "huma-stdlib",
- "huma-stdlib-ai",
  "huma-stdlib-file",
  "huma-stdlib-native",
  "huma-stdlib-net",
@@ -1158,14 +1156,6 @@ dependencies = [
 [[package]]
 name = "huma-stdlib"
 version = "0.6.0"
-
-[[package]]
-name = "huma-stdlib-ai"
-version = "0.6.0"
-dependencies = [
- "huma-runtime",
- "once_cell",
-]
 
 [[package]]
 name = "huma-stdlib-file"

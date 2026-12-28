@@ -19,7 +19,6 @@ default = []
 huma-core = { path = "../huma-core" }
 huma-compiler = { path = "../huma-compiler" }
 huma-hmi = { path = "../huma-hmi" }
-huma-stdlib-ai = { path = "../huma-stdlib-ai" }
 huma-stdlib-file = { path = "../huma-stdlib-file" }
 huma-stdlib-native = { path = "../huma-stdlib-native" }
 huma-stdlib-net = { path = "../huma-stdlib-net" }

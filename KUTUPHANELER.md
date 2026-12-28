@@ -30,50 +30,16 @@ Bu dosyalar binary içine gömülür ve her dizinden yüklenebilir:
 | `renkler.hb` | terminal renk sabitleri, `renkli_yaz`, `başarı_yaz`, `uyarı_yaz`, `hata_yaz` |
 | `zaman.hb` | `beklet`, `kronometre_başlat`, `kronometre_bitir` |
 | `birim_test.hb` | `test_et`, `iddia_et`, `test_raporu` |
-| `yapay_zeka_temel.hb` | vektör/matris yardımcıları, aktivasyonlar, kayıplar, başlatıcılar, metrikler |
 
 Yaygın Rust yerleşikleri arasında `uzunluk`, `listeye_ekle`, `içeriyor`,
 `kırp`, `böl`, `birleştir`, `küçük_harf`, `büyük_harf` ve JSON bulunur.
-Dosya/CSV/JSONL (`huma-stdlib-file`) ile tensor/BPE (`huma-stdlib-ai`) fiziksel
-olarak ayrı deneysel adaptörlerdir; ağ, süreç, SQLite, GUI ve native sınırları da
-ayrı crate'lerde yaşar. Kayıtlı yerleşikler argüman
-sayısını/türünü, sayısal sonluluğu ve işlemine uygun boyut sınırlarını doğrular;
-geçersiz girdi yakalanabilir `Hata` üretir. Koleksiyon veya dış kaynak
-kullanılan kod yine de bu hatayı ele almalıdır.
+Dosya/CSV/JSONL (`huma-stdlib-file`), ağ, süreç, SQLite ve native sınırları
+ayrı crate'lerde yaşar. Kayıtlı yerleşikler argüman sayısını/türünü, sayısal
+sonluluğu ve işlemine uygun boyut sınırlarını doğrular; geçersiz girdi
+yakalanabilir `Hata` üretir. Koleksiyon veya dış kaynak kullanılan kod yine de
+bu hatayı ele almalıdır.
 
 ## `huma_modulleri/` paketleri
-
-### `nlp_temel`
-
-```huma
-"nlp_temel"'i yükle
-```
-
-Türkçe temizleme/tokenizasyon, durak kelime filtresi, kural tabanlı kök bulma, duygu/POS/NER yardımcıları sağlar. Bunlar kural tabanlı prototiplerdir; dilbilimsel doğruluk veri kümesiyle garanti edilmez.
-
-### `nlp_ileri`
-
-```huma
-"nlp_ileri"'i yükle
-```
-
-TF-IDF ve CPU tabanlı sözcük gömme araçlarını yükler. Önceki eksik Hüma
-modülü BPE taslağı kararlı API'den çıkarılmıştır. Çekirdekteki `bpe_eğit`,
-`bpe_kodla` ve `bpe_çöz` işlevleri UTF-8'i kayıpsız işleyen, bayt düzeyli ve
-testli temel bir tokenizer sağlar; model kalıcılığı yoktur.
-
-### `yapay_zeka`
-
-```huma
-"yapay_zeka"'i yükle
-
-model = sinir_agi() olsun
-model.ilklendir() olsun
-model.katman_ekle(8, 16, "relu") olsun
-model.katman_ekle(16, 1, "sigmoid") olsun
-```
-
-Yoğun katman, MSE tabanlı geri yayılım, Adam güncellemesi, gradyan kırpma ve JSON model kaydı sağlar. Çalışma zamanı CPU ve `f64` odaklıdır.
 
 ### Sistem modülleri
 

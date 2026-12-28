@@ -31,19 +31,17 @@ Otomatik test ve kod kabul kapılarıyla korunan zemin:
 - Kanonik modül kimliği, döngü algılama, başarısız yüklemede geri alma, açık
   dışa aktarımlar ve takma adlı canlı modül ad alanları
 - Varsayılan kapalı dosya, ağ, süreç, FFI ve veritabanı yetenekleri
-- AI ve dosya/CSV/JSONL işlevlerinin çekirdekten fiziksel olarak ayrılmış,
-  isteğe bağlı alan adaptörlerinde tutulması
+- Dosya/CSV/JSONL, ağ, süreç, SQLite ve native işlevlerinin çekirdekten
+  fiziksel olarak ayrılmış, isteğe bağlı adaptörlerde tutulması
 - Kararlı `Gc` tutamaçlı iki nesilli çevrim toplama, yazma bariyeri ve ayrı
   iş parçacıklarında paylaşılmayan heap ile çalışan isolate'lar
 - Sürümlü `DiagnosticEnvelope`: kararlı kod, konum, çağrı izi, güvenli
   ayrıntılar ve neden zinciri
 - HMI v1 süreç sınırı: makinece okunabilir imza/etki/hata sözleşmesi, boyutlu
   çerçeveler, protokol pazarlığı, zaman aşımı ve fail-closed süreç sonlandırma
-- Kaynak, çıktı, koleksiyon, dosya, ağ, süreç, SQL, tensor/matris ve benzeri
-  işlemlerde deterministik boyut/süre/iş sınırları
+- Kaynak, çıktı, koleksiyon, dosya, ağ, süreç, SQL ve benzeri işlemlerde
+  deterministik boyut/süre/iş sınırları
 - Yerleşik API’lerde katı argüman, boyut, sonluluk ve UTF-8 sözleşmeleri
-- Çevrim güvenli otomatik türev grafiği; hatada kısmi gradyan yazmayan ve
-  yinelenen geri yayılımda eski ara gradyan biriktirmeyen işlemsel güncelleme
 - Tam bağımlılık grafiğini önceden çözen, SemVer/kilit/özet doğrulayan ve
   kurulum-kaldırmada geri alınabilir paket işlemleri
 - Ed25519 imzalı paket ve dağıtım manifestleri, imzasız sürümü reddeden çoklu
