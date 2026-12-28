@@ -1,14 +1,14 @@
 {
-  "ad": "huma_todo_sunucu",
-  "surum": "0.1.0",
   "aciklama": "Yeni bir Hüma projesi.",
-  "yazar": "Geliştirici",
-  "giris": "huma_todo_sunucu.hb",
-  "huma_surum": ">=0.4.0",
+  "ad": "huma_todo_sunucu",
   "bagimliliklar": {
     "huma_sunucu": "^1.0.0"
   },
   "betikler": {
     "baslat": "huma run huma_todo_sunucu.hb --izin ağ-sunucu --izin dosya-okuma --izin dosya-yazma"
-  }
+  },
+  "giris": "huma_todo_sunucu.hb",
+  "huma_surum": ">=0.4.0",
+  "surum": "0.1.0",
+  "yazar": "Geliştirici"
 }

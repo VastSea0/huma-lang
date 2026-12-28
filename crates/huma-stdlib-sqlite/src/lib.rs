@@ -231,7 +231,6 @@ fn sql_query(args: Vec<Deger>) -> Deger {
     };
     let columns = statement
         .column_names()
-        .iter()
         .map(|name| name.trim().to_string())
         .collect::<Vec<_>>();
     if columns.len() > MAX_COLUMNS {

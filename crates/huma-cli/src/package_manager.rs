@@ -4,7 +4,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -59,8 +59,7 @@ pub struct PaketMetadata {
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PaketKilit {
-    pub paketler: HashMap<String, KilitBilgisi>,
-    pub guncelleme_zamani: String,
+    pub paketler: BTreeMap<String, KilitBilgisi>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -383,7 +382,9 @@ fn canonical_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>> {
 
 fn canonical_json_pretty_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     let value = serde_json::to_value(value)?;
-    Ok(serde_json::to_vec_pretty(&value)?)
+    let mut bytes = serde_json::to_vec_pretty(&value)?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 fn canonical_json_pretty_string<T: Serialize>(value: &T) -> Result<String> {
@@ -1048,8 +1049,7 @@ pub fn create_package(name: &str) -> Result<()> {
         )?;
         fs::create_dir_all(stage.join(PACKAGE_DIR))?;
         let lock = PaketKilit {
-            paketler: HashMap::new(),
-            guncelleme_zamani: chrono::Local::now().to_rfc3339(),
+            paketler: BTreeMap::new(),
         };
         let lock_json = canonical_json_pretty_string(&lock)?;
         atomic_write_str(&stage.join(LOCK_FILE), &lock_json)?;
@@ -1593,7 +1593,6 @@ fn install_resolved_transaction(
             },
         );
     }
-    lock.guncelleme_zamani = chrono::Local::now().to_rfc3339();
     let project_json = canonical_json_pretty_bytes(&project)?;
     let lock_json = canonical_json_pretty_bytes(&lock)?;
     if project_json.len() > MAX_METADATA_BYTES || lock_json.len() > MAX_METADATA_BYTES {
@@ -1833,8 +1832,6 @@ fn validate_lock(lock: &PaketKilit) -> Result<()> {
             MAX_DEPENDENCIES
         ));
     }
-    chrono::DateTime::parse_from_rfc3339(&lock.guncelleme_zamani)
-        .with_context(|| "huma.lock güncelleme zamanı geçerli RFC 3339 değil")?;
     for (name, info) in &lock.paketler {
         sanitize_package_name(name)?;
         Version::parse(&info.surum)
@@ -1866,8 +1863,7 @@ fn validate_lock(lock: &PaketKilit) -> Result<()> {
 
 fn bos_kilit_json() -> Result<String> {
     canonical_json_pretty_string(&PaketKilit {
-        paketler: HashMap::new(),
-        guncelleme_zamani: chrono::Local::now().to_rfc3339(),
+        paketler: BTreeMap::new(),
     })
 }
 
@@ -1926,10 +1922,7 @@ pub fn verify_package() -> Result<()> {
         ));
     }
     let lock = if Path::new(LOCK_FILE).exists() {
-        let lock = read_lock_or_default(Path::new(LOCK_FILE))?;
-        chrono::DateTime::parse_from_rfc3339(&lock.guncelleme_zamani)
-            .with_context(|| "huma.lock güncelleme zamanı geçerli RFC 3339 değil")?;
-        lock
+        read_lock_or_default(Path::new(LOCK_FILE))?
     } else {
         PaketKilit::default()
     };
@@ -2042,7 +2035,6 @@ pub fn remove_package(name: &str) -> Result<()> {
         dependencies.remove(name);
     }
     lock.paketler.remove(name);
-    lock.guncelleme_zamani = chrono::Local::now().to_rfc3339();
     let project_json = canonical_json_pretty_bytes(&project)?;
     let lock_json = canonical_json_pretty_bytes(&lock)?;
     if project_json.len() > MAX_METADATA_BYTES || lock_json.len() > MAX_METADATA_BYTES {
