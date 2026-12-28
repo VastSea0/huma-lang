@@ -41,6 +41,14 @@ static SERVER_SHUTDOWNS: Lazy<Mutex<HashMap<u64, oneshot::Sender<()>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 static RESPONSES: Lazy<Mutex<HashMap<u64, oneshot::Sender<Response<Body>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
+static SERVER_RUNTIME: Lazy<Result<Runtime, String>> = Lazy::new(|| {
+    Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("huma-http-server")
+        .enable_all()
+        .build()
+        .map_err(|error| format!("HTTP sunucu çalışma zamanı başlatılamadı: {error}"))
+});
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 struct TaskExecutor {
@@ -48,7 +56,6 @@ struct TaskExecutor {
     local: LocalSet,
     next_id: u64,
     tasks: HashMap<u64, JoinHandle<Deger>>,
-    background: Vec<JoinHandle<()>>,
 }
 
 impl TaskExecutor {
@@ -58,7 +65,6 @@ impl TaskExecutor {
             local: LocalSet::new(),
             next_id: 1,
             tasks: HashMap::new(),
-            background: Vec::new(),
         }
     }
 
@@ -76,18 +82,6 @@ impl TaskExecutor {
         self.next_id = next_id;
         self.tasks.insert(id, self.local.spawn_local(future));
         Deger::GorevId(id)
-    }
-
-    fn spawn_background<F>(&mut self, future: F) -> Result<(), String>
-    where
-        F: std::future::Future<Output = ()> + 'static,
-    {
-        if self.runtime.is_none() {
-            return Err("Asenkron çalışma zamanı başlatılamadı".to_string());
-        }
-        self.background.retain(|task| !task.is_finished());
-        self.background.push(self.local.spawn_local(future));
-        Ok(())
     }
 
     fn await_task(&mut self, id: u64) -> Deger {
@@ -109,9 +103,6 @@ impl Drop for TaskExecutor {
         for (_, task) in self.tasks.drain() {
             task.abort();
         }
-        for task in self.background.drain(..) {
-            task.abort();
-        }
     }
 }
 
@@ -126,18 +117,6 @@ where
     TASKS.with(|executor| match executor.try_borrow_mut() {
         Ok(mut executor) => executor.spawn(future),
         Err(_) => Deger::Hata("Asenkron çalışma zamanı kullanımda".to_string()),
-    })
-}
-
-fn spawn_background<F>(future: F) -> Result<(), String>
-where
-    F: std::future::Future<Output = ()> + 'static,
-{
-    TASKS.with(|executor| {
-        executor
-            .try_borrow_mut()
-            .map_err(|_| "Asenkron çalışma zamanı kullanımda".to_string())?
-            .spawn_background(future)
     })
 }
 
@@ -472,7 +451,20 @@ fn server_start(args: Vec<Deger>) -> Deger {
             }))
         }
     });
-    if let Err(error) = spawn_background(async move {
+    let server_runtime = match SERVER_RUNTIME.as_ref() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            if let Ok(mut servers) = SERVERS.lock() {
+                servers.remove(&server_id);
+            }
+            SERVER_RECEIVERS.blocking_lock().remove(&server_id);
+            if let Ok(mut shutdowns) = SERVER_SHUTDOWNS.lock() {
+                shutdowns.remove(&server_id);
+            }
+            return Deger::Hata(format!("dahili_sunucu_baslat: {error}"));
+        }
+    };
+    server_runtime.spawn(async move {
         let server = match Server::from_tcp(listener) {
             Ok(server) => server,
             Err(_) => {
@@ -499,16 +491,7 @@ fn server_start(args: Vec<Deger>) -> Deger {
         if let Ok(mut shutdowns) = SERVER_SHUTDOWNS.lock() {
             shutdowns.remove(&server_id);
         }
-    }) {
-        if let Ok(mut servers) = SERVERS.lock() {
-            servers.remove(&server_id);
-        }
-        SERVER_RECEIVERS.blocking_lock().remove(&server_id);
-        if let Ok(mut shutdowns) = SERVER_SHUTDOWNS.lock() {
-            shutdowns.remove(&server_id);
-        }
-        return Deger::Hata(format!("dahili_sunucu_baslat: {error}"));
-    }
+    });
     Deger::Sayi(server_id as f64)
 }
 
@@ -864,11 +847,12 @@ mod tests {
             panic!("Sunucu başlamalı");
         };
 
-        let client_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let client_done_writer = client_done.clone();
         let client = std::thread::spawn(move || {
             let mut stream =
                 std::net::TcpStream::connect(("127.0.0.1", port)).expect("Sunucuya bağlanılmalı");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .expect("Okuma zaman aşımı ayarlanmalı");
             stream
                 .write_all(
                     b"POST /yol?a=1 HTTP/1.1\r\nHost: yerel\r\nContent-Length: 6\r\nConnection: close\r\n\r\nmerhab",
@@ -878,7 +862,6 @@ mod tests {
             stream
                 .read_to_string(&mut response)
                 .expect("Yanıt okunmalı");
-            client_done_writer.store(true, Ordering::Release);
             response
         });
 
@@ -906,25 +889,72 @@ mod tests {
             Deger::Sayi(1.0)
         ));
 
-        // Bağlantı görevleri yalnız bir görev beklenirken sürülür (B-039);
-        // yanıtın yazılması için istemci bitene kadar çalışma zamanı sürülür.
-        let Deger::GorevId(drive) = spawn_task(async move {
-            for _ in 0..500 {
-                if client_done.load(Ordering::Acquire) {
-                    return Deger::Bos;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            Deger::Hata("istemci yanıtı 5 sn içinde almadı".to_string())
-        }) else {
-            panic!("Sürme görevi dönmeli");
-        };
-        assert!(matches!(gorev_bekle(drive), Deger::Bos));
-
+        // Sunucu ayrı çok iş parçacıklı çalışma zamanında sürülür; yanıt
+        // ek bir bekle çağrısı olmadan istemciye ulaşır.
         let response = client.join().expect("İstemci paniklememeli");
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.ends_with("tamam"), "{response}");
         server_close(vec![Deger::Sayi(server_id)]);
+        drop(guard);
+    }
+
+    #[test]
+    fn sunucu_ardisik_istekleri_ayri_calisma_zamaninda_yanitlar() {
+        use std::io::{Read, Write};
+
+        let guard = capability::install(
+            capability::CapabilitySet::deny_all().allow(Capability::NetworkServer),
+        )
+        .expect("Ağ sunucusu yeteneği kurulmalı");
+        let probe = TcpListener::bind("127.0.0.1:0").expect("Boş port bulunmalı");
+        let port = probe.local_addr().expect("Yerel adres okunmalı").port();
+        drop(probe);
+        let Deger::Sayi(server_id) = server_start(vec![Deger::Sayi(f64::from(port))]) else {
+            panic!("Sunucu başlamalı");
+        };
+
+        for (path, expected_reply) in [("/bir", "yanit-1"), ("/iki", "yanit-2")] {
+            let req_path = path.to_string();
+            let client = std::thread::spawn(move || {
+                let mut stream = std::net::TcpStream::connect(("127.0.0.1", port))
+                    .expect("Sunucuya bağlanılmalı");
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .expect("Okuma zaman aşımı ayarlanmalı");
+                let raw =
+                    format!("GET {req_path} HTTP/1.1\r\nHost: yerel\r\nConnection: close\r\n\r\n");
+                stream.write_all(raw.as_bytes()).expect("İstek yazılmalı");
+                let mut response = String::new();
+                stream
+                    .read_to_string(&mut response)
+                    .expect("Yanıt okunmalı");
+                response
+            });
+
+            let Deger::GorevId(task) = server_wait(vec![Deger::Sayi(server_id)]) else {
+                panic!("Bekleme görevi dönmeli");
+            };
+            let Deger::Nesne { alanlar, .. } = gorev_bekle(task) else {
+                panic!("İstek nesnesi dönmeli");
+            };
+            let (request_id, url) = {
+                let alanlar = alanlar.borrow();
+                (alanlar["id"].clone(), alanlar["url"].to_string())
+            };
+            assert_eq!(url, path);
+            assert!(matches!(
+                server_respond(vec![request_id, Deger::Metin(expected_reply.to_string())]),
+                Deger::Sayi(1.0)
+            ));
+            let response = client.join().expect("İstemci paniklememeli");
+            assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+            assert!(response.ends_with(expected_reply), "{response}");
+        }
+
+        assert!(matches!(
+            server_close(vec![Deger::Sayi(server_id)]),
+            Deger::Sayi(1.0)
+        ));
         drop(guard);
     }
 }

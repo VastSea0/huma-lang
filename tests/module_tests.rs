@@ -266,3 +266,102 @@ fn lib_zaman_beklet_uyur_ve_kronometre_tum_iletiyi_yazar() {
     assert!(satirlar[0].contains(" saniye"), "{cikti}");
     assert_eq!(satirlar[1], "1", "{cikti}");
 }
+
+#[test]
+fn huma_sunucu_rotalar_405_404_ve_kapatma_calisir() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
+
+    let probe = TcpListener::bind("127.0.0.1:0").expect("Boş port bulunmalı");
+    let port = probe.local_addr().expect("Yerel adres okunmalı").port();
+    drop(probe);
+
+    let client = std::thread::spawn(move || {
+        let mut responses = Vec::new();
+        for (method, path, body) in [
+            ("GET", "/oge", ""),
+            ("POST", "/oge", "ekle"),
+            ("PUT", "/oge", "guncelle"),
+            ("DELETE", "/oge", ""),
+            ("PATCH", "/oge", ""),
+            ("GET", "/yok", ""),
+            ("GET", "/kapat", ""),
+        ] {
+            let mut stream = loop {
+                match TcpStream::connect(("127.0.0.1", port)) {
+                    Ok(stream) => break stream,
+                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                }
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .expect("Okuma zaman aşımı ayarlanmalı");
+            let request = format!(
+                "{method} {path} HTTP/1.1\r\nHost: yerel\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream
+                .write_all(request.as_bytes())
+                .expect("İstek yazılmalı");
+            let mut response = String::new();
+            stream
+                .read_to_string(&mut response)
+                .expect("Yanıt okunmalı");
+            responses.push(response);
+        }
+        responses
+    });
+
+    let moduller = proje_koku()
+        .join("huma_modulleri")
+        .to_string_lossy()
+        .to_string();
+    let kod = format!(
+        r#"
+yükle "huma_sunucu"
+sunucu = Sunucu() olsun
+sunucu.kur({port})
+sunucu.getir("/oge", fonksiyon olsun istek, cevap alsın {{
+    cevap.metin("get-ok")
+}})
+sunucu.gönder("/oge", fonksiyon olsun istek, cevap alsın {{
+    cevap.metin("post:" + istek.gövde)
+}})
+sunucu.güncelle("/oge", fonksiyon olsun istek, cevap alsın {{
+    cevap.durum_metin(202, "put:" + istek.gövde)
+}})
+sunucu.sil("/oge", fonksiyon olsun istek, cevap alsın {{
+    cevap.metin("delete-ok")
+}})
+sunucu.getir("/kapat", fonksiyon olsun istek, cevap alsın {{
+    cevap.metin("kapatildi")
+    sunucu.kapat()
+}})
+sunucu.baslat()'ı yazdır
+"#
+    );
+
+    let _capability_guard = huma::capability::install(huma::capability::CapabilitySet::allow_all())
+        .expect("Test yetenekleri kurulmalı");
+    let buf = Rc::new(RefCell::new(String::new()));
+    let mut yorumlayici = Yorumlayici::new().with_output_buffer(Rc::clone(&buf));
+    huma::net::yorumlayiciyi_yapilandir(&mut yorumlayici);
+    yorumlayici.arama_yolları.insert(0, moduller);
+    let mut parser = Parser::new(Lexer::new(&kod));
+    let (program, diagnostics) = parser.parse_program_with_diagnostics();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    yorumlayici
+        .yorumla_kontrollu(program)
+        .expect("huma_sunucu E2E akışı başarıyla tamamlanmalı");
+
+    let responses = client.join().expect("İstemci iş parçacığı paniklememeli");
+    assert!(responses[0].starts_with("HTTP/1.1 200") && responses[0].ends_with("get-ok"));
+    assert!(responses[1].starts_with("HTTP/1.1 200") && responses[1].ends_with("post:ekle"));
+    assert!(responses[2].starts_with("HTTP/1.1 202") && responses[2].ends_with("put:guncelle"));
+    assert!(responses[3].starts_with("HTTP/1.1 200") && responses[3].ends_with("delete-ok"));
+    assert!(responses[4].starts_with("HTTP/1.1 405"), "{}", responses[4]);
+    assert!(responses[5].starts_with("HTTP/1.1 404"), "{}", responses[5]);
+    assert!(responses[6].starts_with("HTTP/1.1 200") && responses[6].ends_with("kapatildi"));
+    assert!(buf.borrow().trim().ends_with('1'), "{}", buf.borrow());
+}
