@@ -26,8 +26,7 @@ komut            = fonksiyon-tanımı
                  | çağrı-komutu, ayraç ;
 
 (* Olsun'suz ifade komutu yalnız yan etkisi için çalıştırılan bir çağrıdır;
-   değeri atılacak başka ifadeler "olsun" ile yazılır. Geriye dönük uyumluluk:
-   olsun'suz "atanabilir = ifade" de kabul edilir (bkz. DIL_TANIMI §3). *)
+   değeri atılacak başka ifadeler ve tüm atamalar "olsun" ile yazılır. *)
 çağrı-komutu     = [ "bekle" ], art-ifade (* son art-işlem bir çağrıdır *) ;
 
 fonksiyon-tanımı = tanımlayıcı, "fonksiyon", "olsun",

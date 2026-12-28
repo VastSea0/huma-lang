@@ -7,7 +7,7 @@ dosyasındadır.
 
 ## 1. Kaynak metin ve tanımlayıcılar
 
-- Kaynak dosyası UTF-8’dir ve `.hb` uzantısını kullanır.
+- Kaynak dosyası UTF-8’dir (isteğe bağlı tek başlangıç BOM’u `U+FEFF` yok sayılır) ve `.hb` uzantısını kullanır.
 - Tek kaynak dosyası en fazla 64 MiB olabilir.
 - Tanımlayıcılar Unicode harf, sayı ve `_` içerebilir; ilk karakter harf veya `_` olmalıdır.
 - Tanımlayıcılar lexer tarafından Unicode NFC biçimine getirilir. Böylece görsel
@@ -73,14 +73,9 @@ model.egit(veri, etiketler, 10, 0.01) olsun
 
 `olsun`'suz bir ifade komutu yalnız yan etkisi için çalıştırılan bir çağrı
 olabilir (`f()`, `nesne.metot(1)`, `1 ile 2'yi topla`, `bekle f()`). Değeri
-kullanılmayan diğer ifadeler (`1 + 2`, `x`, `"a" + 5'i f`) sözdizimi hatasıdır;
-böyle bir değer bilerek atılacaksa `olsun` ile yazılır.
-
-Geriye dönük uyumluluk notu: yorumlayıcı olsun'suz `hedef = değer` komutunu da
-atama olarak çalıştırır ve bu biçim fonksiyon içinde yerel değişken
-oluşturmak yerine en yakın mevcut değişkeni (yoksa genel değişkeni) günceller.
-Bu davranış yukarıdaki kuralla çelişir ve kaldırılması değerlendirilmektedir;
-yeni kodda kullanılmamalıdır.
+kullanılmayan diğer ifadeler (`1 + 2`, `x`, `x = 5`, `"a" + 5'i f`) sözdizimi
+hatasıdır; böyle bir değer bilerek atılacaksa veya atama yapılacaksa `olsun`
+ile yazılır.
 
 Satır sonları çoğunlukla anlamsızdır, ancak komut başlatabilen sonek sözcükler
 (`yazdır`, `döndür`, `yükle`) ile çağrı `(` ve indeks `[` işlemleri önceki

@@ -1,7 +1,7 @@
 {
   "paketler": {
     "huma_sunucu": {
-      "hash": "7d7bc6dd9a4861682caf07ef365ca110ad84eec6c94b4b7e63788db62b02a9d1",
+      "hash": "a7eecb74159cac8fb4c1bdc3889dfdd269e9e7c0e60f3c00ecf7a4efbf8c03de",
       "kaynak": "yerel-imzasız-güvenilir",
       "surum": "1.0.0"
     }

@@ -90,6 +90,7 @@ fn is_turkish_suffix(s: &str) -> bool {
 
 impl Lexer {
     pub fn new(input: &str) -> Self {
+        let input = input.strip_prefix('\u{FEFF}').unwrap_or(input);
         Self {
             input: input.chars().collect(),
             pos: 0,
@@ -549,5 +550,11 @@ mod tests {
 
         let mut bozuk_hex = Lexer::new(r#""\xG0""#);
         assert!(matches!(bozuk_hex.next_token(), Token::Hata(_)));
+    }
+
+    #[test]
+    fn utf8_bom_yok_sayilir() {
+        let mut lexer = Lexer::new("\u{FEFF}sayı = 1 olsun");
+        assert_eq!(lexer.next_token(), Token::Tanimlayici("sayı".into()));
     }
 }

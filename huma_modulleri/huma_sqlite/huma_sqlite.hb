@@ -7,7 +7,7 @@ Veritabanı sınıf olsun {
 
     kur fonksiyon olsun dosya_yolu alsın {
         kendisi'nin yol'u = dosya_yolu olsun
-        kendisi'nin id'i = dosya_yolu ile dahili_sql_bağlan
+        kendisi'nin id'i = dosya_yolu ile dahili_sql_bağlan olsun
     }
 
     yürüt fonksiyon olsun sql alsın {

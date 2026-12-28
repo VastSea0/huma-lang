@@ -40,7 +40,7 @@ Sunucu sınıf olsun {
     }
 
     baslat fonksiyon olsun {
-        sid = dahili_sunucu_baslat(kendisi'nin port'u)
+        sid = dahili_sunucu_baslat(kendisi'nin port'u) olsun
         sid == boş ise {
             "Hata: Sunucu başlatılamadı!"'ı yazdır
             0'ı döndür
@@ -49,23 +49,23 @@ Sunucu sınıf olsun {
         "Hüma Backend Sunucusu " + (kendisi'nin port'u) + " portunda aktif!"'ı yazdır
         
         1 olduğu sürece {
-            istek = bekle dahili_sunucu_bekle(sid)
+            istek = bekle dahili_sunucu_bekle(sid) olsun
             
             istek != boş ise {
-                url = (istek'in url'u)
-                metot = (istek'in metot'u)
+                url = (istek'in url'u) olsun
+                metot = (istek'in metot'u) olsun
                 
-                temiz_yol = url
+                temiz_yol = url olsun
                 içeriyor(url, "?") = 1 ise {
-                    temiz_yol = böl(url, "?")[0]
+                    temiz_yol = böl(url, "?")[0] olsun
                 }
                 
-                yanıt = Yanıt()
+                yanıt = Yanıt() olsun
                 yanıt'ın istek_id'i = (istek'in id'i) olsun
                 
                 metot == "GET" ise {
                     içeriyor(kendisi'nin _get_rotaları'sı, temiz_yol) ise {
-                        islem = değer_al(kendisi'nin _get_rotaları'sı, temiz_yol)
+                        islem = değer_al(kendisi'nin _get_rotaları'sı, temiz_yol) olsun
                         islem(istek, yanıt)
                     } yoksa {
                         dahili_sunucu_yanitla((istek'in id'i), "404 Sayfa Bulunamadı", 404, "text/plain")
@@ -74,7 +74,7 @@ Sunucu sınıf olsun {
                 
                 metot == "POST" ise {
                     içeriyor(kendisi'nin _post_rotaları'sı, temiz_yol) ise {
-                        islem = değer_al(kendisi'nin _post_rotaları'sı, temiz_yol)
+                        islem = değer_al(kendisi'nin _post_rotaları'sı, temiz_yol) olsun
                         islem(istek, yanıt)
                     } yoksa {
                         dahili_sunucu_yanitla((istek'in id'i), "404 Sayfa Bulunamadı", 404, "text/plain")

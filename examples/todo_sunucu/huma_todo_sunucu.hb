@@ -3,10 +3,10 @@ yükle "huma_sunucu";
 // DURUM YÖNETİMİ
 dosya_adi = "veriler.json" olsun
 // Dosyadan verileri nesne olarak yükleyelim
-gorevler = metinden_nesneye(dosya_oku(dosya_adi)) olsun
+durum = {"gorevler": metinden_nesneye(dosya_oku(dosya_adi))} olsun
 
 verileri_kaydet fonksiyon olsun {
-    dosya_yaz(dosya_adi, nesneden_metine(gorevler))
+    dosya_yaz(dosya_adi, nesneden_metine(durum["gorevler"]))
 }
 
 sunucu = Sunucu() olsun
@@ -20,7 +20,7 @@ sunucu.getir("/", fonksiyon olsun istek, cevap alsın {
 
 // 2. TÜM GÖREVLERİ LİSTELE
 sunucu.getir("/api/gorevler", fonksiyon olsun istek, cevap alsın {
-    cevap.json(gorevler)
+    cevap.json(durum["gorevler"])
 })
 
 // 3. YENİ GÖREV EKLE
@@ -29,7 +29,8 @@ sunucu.gönder("/api/ekle", fonksiyon olsun istek, cevap alsın {
     yeni.id = zaman() olsun // Basit ID üretimi
     yeni.tamamlandı = 0 olsun
     
-    gorevler'e [yeni]'yi ekle
+    mevcut = durum["gorevler"] olsun
+    mevcut'a [yeni]'yi ekle
     verileri_kaydet()
     
     r = metinden_nesneye("{}") olsun
@@ -43,6 +44,7 @@ sunucu.gönder("/api/sil", fonksiyon olsun istek, cevap alsın {
     body = metinden_nesneye(istek.gövde) olsun
     sil_id = body.id olsun
     
+    gorevler = durum["gorevler"] olsun
     yeni_list = [] olsun
     i = 0 olsun
     uz = gorevler'in uzunluğu olsun
@@ -56,7 +58,7 @@ sunucu.gönder("/api/sil", fonksiyon olsun istek, cevap alsın {
         i = i + 1 olsun
     }
     
-    gorevler = yeni_list
+    durum["gorevler"] = yeni_list olsun
     verileri_kaydet()
     
     r = metinden_nesneye("{}") olsun

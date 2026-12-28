@@ -73,14 +73,14 @@ fn ad_alanli_modul_yalniz_acik_dis_aktarimlari_gosterir() {
         &module_path,
         r#"
             gizli = 40 olsun
-            sayac = 0 olsun
+            durum = {"sayac": 0} olsun
 
             topla fonksiyon olsun deger alsın {
                 gizli + deger'i döndür
             }
             artır fonksiyon olsun {
-                sayac = sayac + 1
-                sayac'ı döndür
+                durum["sayac"] = durum["sayac"] + 1 olsun
+                durum["sayac"]'ı döndür
             }
 
             topla'yı dışa aktar

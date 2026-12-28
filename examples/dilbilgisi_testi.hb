@@ -31,6 +31,6 @@ test'in adı'nı yazdır           // İlgi + Belirtme
 
 başarı_yaz = fonksiyon olsun m alsın {
     "\x1b[32m[BAŞARI] \x1b[0m" + m'yi yazdır
-}
+} olsun
 
 başarı_yaz("Sözdizimi örneği tamamlandı!")

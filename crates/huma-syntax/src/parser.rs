@@ -677,9 +677,6 @@ impl Parser {
     /// olabilir. Diğer ifadelerin değeri sessizce atılırdı; bu da bir satırın
     /// iki komuta bölünmesini gizlerdi (`"a" + 5'i f'i yazdır` →
     /// `"a" + 5` atılır, `f` yazdırılır).
-    ///
-    /// İstisna: olsun'suz `hedef = değer` yorumlayıcıda atama olarak çalışır.
-    /// Bu DIL_TANIMI §3 ile çelişir ve depoda yaygın kullanılır; karar B-049'da.
     fn kullanilmayan_ifadeyi_reddet(
         &mut self,
         ifade: Ifade,
@@ -695,22 +692,22 @@ impl Parser {
         if cagri_mi(&ifade) {
             return Some(Komut::IfadeKomutu(ifade));
         }
-        if matches!(
+        let message = if matches!(
             ifade,
             Ifade::IkiliIslem {
                 operator: Token::Esittir,
                 ..
             }
         ) {
-            return Some(Komut::IfadeKomutu(ifade));
-        }
+            "Atama komutu 'olsun' ile bitmelidir (ör. 'x = 5 olsun'); eşitlik karşılaştırması için değeri bir koşulda veya ifadede kullanın"
+        } else {
+            "İfadenin değeri kullanılmıyor; yazdırmak için '…'yı yazdır', bilerek atmak için '… olsun' kullanın"
+        };
         if !self.durduruldu {
             self.errors.push(HumaError::SyntaxError {
                 line: satir,
                 col: sutun,
-                message: "İfadenin değeri kullanılmıyor; yazdırmak için '…'yı yazdır', \
-                          bilerek atmak için '… olsun' kullanın"
-                    .to_string(),
+                message: message.to_string(),
             });
         }
         None
@@ -1619,5 +1616,19 @@ mod tests {
             Some(Komut::Konumlu { komut, .. })
                 if matches!(komut.as_ref(), Komut::ListeCikar { .. })
         ));
+    }
+
+    #[test]
+    fn olsunsuz_atama_reddedilir() {
+        let mut parser = Parser::new(Lexer::new("x = 5"));
+        let (_, diagnostics) = parser.parse_program_with_diagnostics();
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(
+            diagnostics[0]
+                .to_string()
+                .contains("'olsun' ile bitmelidir"),
+            "{}",
+            diagnostics[0]
+        );
     }
 }
