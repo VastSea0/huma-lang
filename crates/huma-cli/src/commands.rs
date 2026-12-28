@@ -183,48 +183,64 @@ pub fn compile_aot(input: &str, output_name: &str, opt_level: u8) -> Result<()> 
 
 /// Start the interactive REPL.
 pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
-    println!(
-        "\n{}  {}",
-        "Hüma Programlama Dili".bright_cyan().bold(),
-        format!("v{}", env!("CARGO_PKG_VERSION")).dimmed(),
-    );
-    println!(
-        "{}",
-        "Etkileşimli REPL — Çıkmak için 'çıkış' veya 'exit' yazın.".dimmed()
-    );
-    println!();
+    let interactive = std::io::IsTerminal::is_terminal(&io::stdin());
+    let use_color =
+        std::io::IsTerminal::is_terminal(&io::stderr()) && std::env::var_os("NO_COLOR").is_none();
+    if interactive {
+        println!(
+            "Hüma {} — Etkileşimli REPL (:yardım için yardım, :çıkış için çıkış)",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
 
     let mut interp = Yorumlayici::new();
     yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
-    let mut input = String::new();
+    let builtin_names: std::collections::BTreeSet<String> =
+        interp.global_degiskenler.keys().cloned().collect();
+
+    let mut line = String::new();
+    let mut buffer = String::new();
     let stdin = io::stdin();
     let mut stdin = stdin.lock();
 
     loop {
-        print!("{} ", "hüma >".bright_cyan().bold());
-        io::stdout().flush()?;
+        if interactive {
+            let prompt = if buffer.is_empty() {
+                "hüma > "
+            } else {
+                "...    "
+            };
+            print!("{prompt}");
+            io::stdout().flush()?;
+        }
 
-        input.clear();
+        line.clear();
         let bytes_read = {
             let mut limited = (&mut stdin).take((MAX_REPL_INPUT_BYTES as u64) + 1);
-            limited.read_line(&mut input)?
+            limited.read_line(&mut line)?
         };
         if bytes_read == 0 {
+            if !buffer.trim().is_empty() {
+                eval_repl_buffer(&buffer, &mut interp, use_color);
+            }
             break;
         }
-        if input.len() > MAX_REPL_INPUT_BYTES {
-            loop {
-                let available = stdin.fill_buf()?;
-                if available.is_empty() {
-                    break;
+        if buffer.len().saturating_add(line.len()) > MAX_REPL_INPUT_BYTES {
+            if line.len() > MAX_REPL_INPUT_BYTES {
+                loop {
+                    let available = stdin.fill_buf()?;
+                    if available.is_empty() {
+                        break;
+                    }
+                    if let Some(newline) = available.iter().position(|byte| *byte == b'\n') {
+                        stdin.consume(newline + 1);
+                        break;
+                    }
+                    let length = available.len();
+                    stdin.consume(length);
                 }
-                if let Some(newline) = available.iter().position(|byte| *byte == b'\n') {
-                    stdin.consume(newline + 1);
-                    break;
-                }
-                let length = available.len();
-                stdin.consume(length);
             }
+            buffer.clear();
             eprintln!(
                 "REPL girdisi {} bayt sınırını aşıyor.",
                 MAX_REPL_INPUT_BYTES
@@ -232,18 +248,125 @@ pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
             continue;
         }
 
-        let trimmed = input.trim();
-        if trimmed == "çıkış" || trimmed == "exit" {
-            println!("{}", "Çıkıldı.".dimmed());
-            break;
+        if buffer.is_empty() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if matches!(trimmed, ":çıkış" | ":cikis" | ":exit" | "çıkış" | "exit") {
+                if interactive {
+                    println!("Çıkıldı.");
+                }
+                break;
+            }
+            if matches!(trimmed, ":yardım" | ":yardim" | ":help") {
+                println!(
+                    "Komutlar:\n  :yardım, :help          Bu yardımı göster\n  :temizle, :clear        Oturum değişkenlerini sıfırla\n  :değişkenler, :vars     Tanımlı kullanıcı değişkenlerini listele\n  :yükle <yol>, :load     Dosyayı mevcut oturuma yükle\n  :çıkış, çıkış, exit     REPL'den çık"
+                );
+                continue;
+            }
+            if matches!(trimmed, ":temizle" | ":clear") {
+                interp = Yorumlayici::new();
+                yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
+                println!("Oturum sıfırlandı.");
+                continue;
+            }
+            if matches!(trimmed, ":değişkenler" | ":degiskenler" | ":vars") {
+                let mut vars: Vec<(&String, &huma_core::value::Deger)> = interp
+                    .global_degiskenler
+                    .iter()
+                    .filter(|(k, _)| !builtin_names.contains(*k))
+                    .collect();
+                vars.sort_by_key(|(k, _)| *k);
+                if vars.is_empty() {
+                    println!("Tanımlı kullanıcı değişkeni yok.");
+                } else {
+                    for (name, val) in vars {
+                        println!("{name} = {val}");
+                    }
+                }
+                continue;
+            }
+            if let Some(rest) = trimmed
+                .strip_prefix(":yükle ")
+                .or_else(|| trimmed.strip_prefix(":yukle "))
+                .or_else(|| trimmed.strip_prefix(":load "))
+            {
+                let path = rest.trim();
+                if path.is_empty() {
+                    eprintln!("hata: dosya yolu verilmedi (kullanım: :yükle <yol>)");
+                    continue;
+                }
+                match huma_compiler::pipeline::read_source_file(path) {
+                    Ok(source) => {
+                        if let Err(error) = execute_source(&source, &mut interp) {
+                            eprintln!(
+                                "{}",
+                                huma_core::error::format_diagnostic(
+                                    &error,
+                                    Some(path),
+                                    Some(&source),
+                                    use_color,
+                                )
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("hata: '{path}' dosyası okunamadı: {error}");
+                    }
+                }
+                continue;
+            }
         }
-        if trimmed.is_empty() {
+
+        buffer.push_str(&line);
+        if repl_needs_more_input(&buffer) {
             continue;
         }
 
-        if let Err(error) = execute_source(trimmed, &mut interp) {
-            let use_color = std::io::IsTerminal::is_terminal(&io::stderr())
-                && std::env::var_os("NO_COLOR").is_none();
+        eval_repl_buffer(&buffer, &mut interp, use_color);
+        buffer.clear();
+    }
+    Ok(())
+}
+
+fn eval_repl_buffer(buffer: &str, interp: &mut Yorumlayici, use_color: bool) {
+    let trimmed = buffer.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    match huma_core::parser::parse_repl_input(trimmed) {
+        Ok(huma_core::parser::ReplInput::Komutlar(komutlar)) => {
+            if let Err(error) = interp.yorumla_kontrollu(komutlar) {
+                eprintln!(
+                    "{}",
+                    huma_core::error::format_diagnostic(
+                        &error,
+                        Some("<repl>"),
+                        Some(trimmed),
+                        use_color
+                    )
+                );
+            }
+        }
+        Ok(huma_core::parser::ReplInput::Ifade(ifade)) => {
+            match interp.ifade_calistir_kontrollu(ifade) {
+                Ok(huma_core::value::Deger::Bos) => {}
+                Ok(deger) => println!("=> {deger}"),
+                Err(error) => {
+                    eprintln!(
+                        "{}",
+                        huma_core::error::format_diagnostic(
+                            &error,
+                            Some("<repl>"),
+                            Some(trimmed),
+                            use_color
+                        )
+                    );
+                }
+            }
+        }
+        Err(error) => {
             eprintln!(
                 "{}",
                 huma_core::error::format_diagnostic(
@@ -255,7 +378,52 @@ pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
             );
         }
     }
-    Ok(())
+}
+
+/// Dize literalleri ve `//` yorumlarını yok sayarak açık `{`, `(`, `[` dengesini ölçer.
+fn repl_needs_more_input(source: &str) -> bool {
+    let mut chars = source.chars().peekable();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut in_comment = false;
+    let mut brace: isize = 0;
+    let mut paren: isize = 0;
+    let mut bracket: isize = 0;
+
+    while let Some(ch) = chars.next() {
+        if in_comment {
+            if ch == '\n' {
+                in_comment = false;
+            }
+            continue;
+        }
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '/' if chars.peek() == Some(&'/') => {
+                chars.next();
+                in_comment = true;
+            }
+            '{' => brace += 1,
+            '}' => brace = (brace - 1).max(0),
+            '(' => paren += 1,
+            ')' => paren = (paren - 1).max(0),
+            '[' => bracket += 1,
+            ']' => bracket = (bracket - 1).max(0),
+            _ => {}
+        }
+    }
+
+    brace > 0 || paren > 0 || bracket > 0
 }
 
 /// Run project/unit tests.

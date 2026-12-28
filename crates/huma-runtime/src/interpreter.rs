@@ -2042,6 +2042,25 @@ impl Yorumlayici {
         }
     }
 
+    pub fn ifade_calistir_kontrollu(&mut self, ifade: Ifade) -> HumaResult<Deger> {
+        self.runtime_errors.clear();
+        self.current_location = Some(SourceSpan { line: 1, column: 1 });
+        let deger = self.ifade_hesapla(ifade);
+        let result = if let Some(diagnostic) = self.runtime_errors.first() {
+            Err(HumaError::RuntimeError(diagnostic.clone()))
+        } else if let Deger::Hata(message) = deger {
+            Err(HumaError::RuntimeError(RuntimeDiagnostic {
+                message,
+                location: self.current_location,
+                stack: self.call_stack.iter().rev().cloned().collect(),
+            }))
+        } else {
+            Ok(deger)
+        };
+        self.current_location = None;
+        result
+    }
+
     pub fn runtime_hatalari(&self) -> &[RuntimeDiagnostic] {
         &self.runtime_errors
     }

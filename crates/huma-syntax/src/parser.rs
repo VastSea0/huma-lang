@@ -218,7 +218,38 @@ impl Parser {
         let errors = std::mem::take(&mut self.errors);
         (program, errors)
     }
+}
 
+/// Etkileşimli REPL girdisinin ayrıştırılmış biçimi.
+#[derive(Debug)]
+pub enum ReplInput {
+    Komutlar(Vec<Komut>),
+    Ifade(Ifade),
+}
+
+/// REPL girdisini geçerli tek bir ifade ise `ReplInput::Ifade`, değilse
+/// komut dizisi olarak ayrıştırır.
+pub fn parse_repl_input(source: &str) -> Result<ReplInput, HumaError> {
+    let mut expr_parser = Parser::new(Lexer::new(source));
+    if expr_parser.current_token == Token::Son {
+        return match expr_parser.errors.into_iter().next() {
+            Some(err) => Err(err),
+            None => Ok(ReplInput::Komutlar(Vec::new())),
+        };
+    }
+    let expr = expr_parser.parse_ifade();
+    if expr_parser.errors.is_empty() && expr_parser.current_token == Token::Son {
+        return Ok(ReplInput::Ifade(expr));
+    }
+    let mut stmt_parser = Parser::new(Lexer::new(source));
+    let (komutlar, errors) = stmt_parser.parse_program_with_diagnostics();
+    match errors.into_iter().next() {
+        Some(err) => Err(err),
+        None => Ok(ReplInput::Komutlar(komutlar)),
+    }
+}
+
+impl Parser {
     /// Komut özyinelemesinin (blok, fonksiyon ve sınıf gövdesi) tek girişi.
     fn parse_komut(&mut self) -> Option<Komut> {
         if !self.yuvalamaya_gir() {
