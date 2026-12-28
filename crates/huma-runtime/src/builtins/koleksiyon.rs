@@ -215,4 +215,127 @@ pub(crate) fn kayit_et(globals: &mut HashMap<String, Deger>) {
             )),
         }),
     );
+
+    globals.insert(
+        "anahtarlar".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Sozluk(map)] = args.as_slice() else {
+                return Deger::Hata("anahtarlar: tam olarak 1 sözlük gerekir".to_string());
+            };
+            let Ok(map) = map.try_borrow() else {
+                return Deger::Hata("anahtarlar: sözlük kullanımda".to_string());
+            };
+            let mut keys: Vec<String> = map.keys().cloned().collect();
+            keys.sort();
+            Deger::Liste(Gc::from_cell(RefCell::new(
+                keys.into_iter().map(Deger::Metin).collect(),
+            )))
+        }),
+    );
+
+    globals.insert(
+        "değerler".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Sozluk(map)] = args.as_slice() else {
+                return Deger::Hata("değerler: tam olarak 1 sözlük gerekir".to_string());
+            };
+            let Ok(map) = map.try_borrow() else {
+                return Deger::Hata("değerler: sözlük kullanımda".to_string());
+            };
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let values = keys.into_iter().map(|key| map[key].clone()).collect();
+            Deger::Liste(Gc::from_cell(RefCell::new(values)))
+        }),
+    );
+
+    globals.insert(
+        "anahtar_sil".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Sozluk(map), Deger::Metin(key)] = args.as_slice() else {
+                return Deger::Hata("anahtar_sil: sözlük ve metin anahtarı gerekir".to_string());
+            };
+            let Ok(mut map) = map.try_borrow_mut() else {
+                return Deger::Hata("anahtar_sil: sözlük kullanımda".to_string());
+            };
+            Deger::Sayi(if map.remove(key).is_some() { 1.0 } else { 0.0 })
+        }),
+    );
+
+    globals.insert(
+        "anahtar_var_mı".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Sozluk(map), Deger::Metin(key)] = args.as_slice() else {
+                return Deger::Hata("anahtar_var_mı: sözlük ve metin anahtarı gerekir".to_string());
+            };
+            let Ok(map) = map.try_borrow() else {
+                return Deger::Hata("anahtar_var_mı: sözlük kullanımda".to_string());
+            };
+            Deger::Sayi(if map.contains_key(key) { 1.0 } else { 0.0 })
+        }),
+    );
+
+    globals.insert(
+        "sırala".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Liste(list)] = args.as_slice() else {
+                return Deger::Hata("sırala: tam olarak 1 liste gerekir".to_string());
+            };
+            let Ok(items) = list.try_borrow() else {
+                return Deger::Hata("sırala: liste kullanımda".to_string());
+            };
+            if items.is_empty() {
+                return Deger::Liste(Gc::from_cell(RefCell::new(Vec::new())));
+            }
+            if items
+                .iter()
+                .all(|v| matches!(v, Deger::Sayi(n) if n.is_finite()))
+            {
+                let mut numbers: Vec<f64> = items
+                    .iter()
+                    .map(|v| match v {
+                        Deger::Sayi(n) => *n,
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                numbers.sort_by(|a, b| a.total_cmp(b));
+                return Deger::Liste(Gc::from_cell(RefCell::new(
+                    numbers.into_iter().map(Deger::Sayi).collect(),
+                )));
+            }
+            if items.iter().all(|v| matches!(v, Deger::Metin(_))) {
+                let mut texts: Vec<String> = items
+                    .iter()
+                    .map(|v| match v {
+                        Deger::Metin(s) => s.clone(),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                texts.sort();
+                return Deger::Liste(Gc::from_cell(RefCell::new(
+                    texts.into_iter().map(Deger::Metin).collect(),
+                )));
+            }
+            Deger::Hata(
+                "sırala: liste ya yalnız sonlu sayılardan ya da yalnız metinlerden oluşmalıdır"
+                    .to_string(),
+            )
+        }),
+    );
+
+    globals.insert(
+        "ters_çevir".to_string(),
+        Deger::DahiliFonksiyon(|args| match args.as_slice() {
+            [Deger::Liste(list)] => match list.try_borrow() {
+                Ok(items) => {
+                    let mut reversed = items.clone();
+                    reversed.reverse();
+                    Deger::Liste(Gc::from_cell(RefCell::new(reversed)))
+                }
+                Err(_) => Deger::Hata("ters_çevir: liste kullanımda".to_string()),
+            },
+            [Deger::Metin(text)] => Deger::Metin(text.chars().rev().collect()),
+            _ => Deger::Hata("ters_çevir: tam olarak 1 liste veya metin gerekir".to_string()),
+        }),
+    );
 }

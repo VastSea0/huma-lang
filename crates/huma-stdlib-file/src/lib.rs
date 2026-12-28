@@ -260,6 +260,7 @@ pub fn kayit_et(globals: &mut HashMap<String, Deger>) {
     );
     register_csv(globals);
     register_jsonl(globals);
+    register_directories(globals);
 }
 
 fn register_csv(globals: &mut HashMap<String, Deger>) {
@@ -436,6 +437,88 @@ fn register_jsonl(globals: &mut HashMap<String, Deger>) {
     );
 }
 
+fn register_directories(globals: &mut HashMap<String, Deger>) {
+    globals.insert(
+        "dizin_listele".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Metin(path)] = args.as_slice() else {
+                return Deger::Hata("dizin_listele: tam olarak bir dizin yolu gerekir".to_string());
+            };
+            if let Some(error) = capability_error(Capability::FileRead, "dizin_listele") {
+                return error;
+            }
+            let entries = match fs::read_dir(path) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    return Deger::Hata(format!("dizin_listele: '{path}': {error}"));
+                }
+            };
+            let mut names = Vec::new();
+            for entry in entries {
+                if names.len() >= MAX_ITEMS {
+                    return Deger::Hata("dizin_listele: girdi sınırı aşıldı".to_string());
+                }
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(error) => return Deger::Hata(format!("dizin_listele: {error}")),
+                };
+                match entry.file_name().into_string() {
+                    Ok(name) => names.push(name),
+                    Err(_) => {
+                        return Deger::Hata(
+                            "dizin_listele: dizin girdi adı geçerli UTF-8 değil".to_string(),
+                        )
+                    }
+                }
+            }
+            names.sort();
+            Deger::Liste(Gc::new(names.into_iter().map(Deger::Metin).collect()))
+        }),
+    );
+    globals.insert(
+        "dizin_mi".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Metin(path)] = args.as_slice() else {
+                return Deger::Hata("dizin_mi: tam olarak bir yol gerekir".to_string());
+            };
+            if let Some(error) = capability_error(Capability::FileRead, "dizin_mi") {
+                return error;
+            }
+            Deger::Sayi(if Path::new(path).is_dir() { 1.0 } else { 0.0 })
+        }),
+    );
+    globals.insert(
+        "dizin_oluştur".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Metin(path)] = args.as_slice() else {
+                return Deger::Hata("dizin_oluştur: tam olarak bir dizin yolu gerekir".to_string());
+            };
+            if let Some(error) = capability_error(Capability::FileWrite, "dizin_oluştur") {
+                return error;
+            }
+            fs::create_dir_all(path)
+                .map(|()| Deger::Sayi(1.0))
+                .map_err(|error| format!("dizin_oluştur: '{path}': {error}"))
+                .unwrap_or_else(Deger::Hata)
+        }),
+    );
+    globals.insert(
+        "dosya_sil".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Metin(path)] = args.as_slice() else {
+                return Deger::Hata("dosya_sil: tam olarak bir dosya yolu gerekir".to_string());
+            };
+            if let Some(error) = capability_error(Capability::FileWrite, "dosya_sil") {
+                return error;
+            }
+            fs::remove_file(path)
+                .map(|()| Deger::Sayi(1.0))
+                .map_err(|error| format!("dosya_sil: '{path}': {error}"))
+                .unwrap_or_else(Deger::Hata)
+        }),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +534,67 @@ mod tests {
             read(vec![Deger::Metin("yok".to_string())]),
             Deger::Hata(error) if error.contains("yeteneği verilmedi")
         ));
+    }
+
+    #[test]
+    fn dizin_ve_silme_yetenek_denetiminden_gecer() {
+        let mut globals = HashMap::new();
+        kayit_et(&mut globals);
+
+        let deny = capability::install(capability::CapabilitySet::deny_all()).unwrap();
+        for name in ["dizin_listele", "dizin_mi", "dizin_oluştur", "dosya_sil"] {
+            let Deger::DahiliFonksiyon(f) = globals[name] else {
+                panic!("{name} kayıtlı olmalı");
+            };
+            assert!(
+                matches!(f(vec![Deger::Metin("yok".to_string())]), Deger::Hata(e) if e.contains("yeteneği verilmedi")),
+                "{name} yeteneksiz reddedilmeli"
+            );
+        }
+        drop(deny);
+
+        let _allow = capability::install(
+            capability::CapabilitySet::deny_all()
+                .allow(Capability::FileRead)
+                .allow(Capability::FileWrite),
+        )
+        .unwrap();
+        let base = std::env::temp_dir().join(format!("huma_dir_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let base_s = base.to_string_lossy().into_owned();
+        let sub_s = base.join("alt").to_string_lossy().into_owned();
+        let file_s = base.join("alt/a.txt").to_string_lossy().into_owned();
+
+        let Deger::DahiliFonksiyon(mkdir) = globals["dizin_oluştur"] else {
+            unreachable!()
+        };
+        let Deger::DahiliFonksiyon(is_dir) = globals["dizin_mi"] else {
+            unreachable!()
+        };
+        let Deger::DahiliFonksiyon(list_dir) = globals["dizin_listele"] else {
+            unreachable!()
+        };
+        let Deger::DahiliFonksiyon(remove_file) = globals["dosya_sil"] else {
+            unreachable!()
+        };
+
+        assert_eq!(mkdir(vec![Deger::Metin(sub_s.clone())]), Deger::Sayi(1.0));
+        assert_eq!(is_dir(vec![Deger::Metin(sub_s.clone())]), Deger::Sayi(1.0));
+        fs::write(&file_s, "ok").unwrap();
+        assert_eq!(is_dir(vec![Deger::Metin(file_s.clone())]), Deger::Sayi(0.0));
+        let Deger::Liste(entries) = list_dir(vec![Deger::Metin(sub_s)]) else {
+            panic!("liste bekleniyordu");
+        };
+        assert_eq!(*entries.borrow(), vec![Deger::Metin("a.txt".to_string())]);
+        assert_eq!(
+            remove_file(vec![Deger::Metin(file_s.clone())]),
+            Deger::Sayi(1.0)
+        );
+        assert!(!Path::new(&file_s).exists());
+        assert!(matches!(
+            remove_file(vec![Deger::Metin(base_s.clone())]),
+            Deger::Hata(_)
+        ));
+        let _ = fs::remove_dir_all(&base);
     }
 }

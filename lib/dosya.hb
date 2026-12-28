@@ -5,15 +5,18 @@
 // ═══════════════════════════════════════════════════════════════════
 //
 // Rust Built-in Bağımlılıklar:
-//   - dosya_oku(yol)         → dosya içeriğini okur
-//   - dosya_yaz(yol, içerik) → dosyaya yazar
-//   - dosya_var_mı(yol)      → 1 veya 0 döndürür
+//   - dosya_oku(yol)           → dosya içeriğini okur
+//   - dosya_yaz(yol, içerik)   → dosyaya yazar
+//   - dosya_var_mı(yol)        → 1 veya 0 döndürür
+//   - dosya_sil(yol)           → dosyayı siler
+//   - dizin_listele(yol)       → sıralı girdi adları listesi döndürür
+//   - dizin_mi(yol)            → dizinse 1, değilse 0 döndürür
+//   - dizin_oluştur(yol)       → dizini (ara dizinlerle) oluşturur
 // ═══════════════════════════════════════════════════════════════════
 
 "renkler.hb"'yi yükle
 
-// NOT: dosya_var_mı() artık Rust built-in olarak sağlanır (v1.1.0)
-// Eski lib versiyonu kaldırıldı.
+// NOT: dosya_var_mı() Rust built-in olarak sağlanır.
 
 güvenli_oku fonksiyon olsun yol alsın {
     dene {

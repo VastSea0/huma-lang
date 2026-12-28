@@ -498,4 +498,68 @@ pub(crate) fn kayit_et(globals: &mut HashMap<String, Deger>) {
             Deger::Metin(result)
         }),
     );
+
+    globals.insert(
+        "konum".to_string(),
+        Deger::DahiliFonksiyon(|args| {
+            let [Deger::Metin(haystack), Deger::Metin(needle)] = args.as_slice() else {
+                return Deger::Hata("konum: iki metin argümanı gerekir".to_string());
+            };
+            match haystack.find(needle.as_str()) {
+                Some(byte_idx) => Deger::Sayi(haystack[..byte_idx].chars().count() as f64),
+                None => Deger::Sayi(-1.0),
+            }
+        }),
+    );
+
+    globals.insert(
+        "alt_metin".to_string(),
+        Deger::DahiliFonksiyon(|args| match args.as_slice() {
+            [Deger::Metin(text), Deger::Sayi(start), Deger::Sayi(end)]
+                if start.is_finite()
+                    && end.is_finite()
+                    && *start >= 0.0
+                    && *end >= 0.0
+                    && start.fract() == 0.0
+                    && end.fract() == 0.0
+                    && *start <= usize::MAX as f64
+                    && *end <= usize::MAX as f64 =>
+            {
+                let chars: Vec<char> = text.chars().collect();
+                let start = *start as usize;
+                let end = *end as usize;
+                if start > end || end > chars.len() {
+                    Deger::Hata(format!(
+                        "alt_metin: geçerli aralık 0..{} iken {}..{} istendi",
+                        chars.len(),
+                        start,
+                        end
+                    ))
+                } else {
+                    Deger::Metin(chars[start..end].iter().collect())
+                }
+            }
+            [Deger::Metin(_), Deger::Sayi(_), Deger::Sayi(_)] => Deger::Hata(
+                "alt_metin: başlangıç ve bitiş negatif olmayan sonlu tamsayılar olmalıdır"
+                    .to_string(),
+            ),
+            _ => Deger::Hata("alt_metin: metin, başlangıç ve bitiş sayıları gerekir".to_string()),
+        }),
+    );
+
+    globals.insert(
+        "soldan_kırp".to_string(),
+        Deger::DahiliFonksiyon(|args| match args.as_slice() {
+            [Deger::Metin(text)] => Deger::Metin(text.trim_start().to_string()),
+            _ => Deger::Hata("soldan_kırp: tam olarak 1 metin gerekir".to_string()),
+        }),
+    );
+
+    globals.insert(
+        "sağdan_kırp".to_string(),
+        Deger::DahiliFonksiyon(|args| match args.as_slice() {
+            [Deger::Metin(text)] => Deger::Metin(text.trim_end().to_string()),
+            _ => Deger::Hata("sağdan_kırp: tam olarak 1 metin gerekir".to_string()),
+        }),
+    );
 }

@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════
 // matematik.hb — Hüma Temel Matematik Kütüphanesi
-// Sürüm: 2.0.0 (AI/NLP Genişletilmiş)
+// Sürüm: 2.0.0
 // Yazar: Egehan KAHRAMAN
 // ═══════════════════════════════════════════════════════════════════
 //
@@ -14,7 +14,6 @@
 PI = 3.141592653589793 olsun
 E  = 2.718281828459045 olsun
 TAU = 6.283185307179586 olsun
-SONSUZ = 1.0e308 olsun
 
 // ─── Temel Fonksiyonlar ───────────────────────────────────────────
 karesi fonksiyon olsun n alsın { n * n'i döndür }
@@ -54,12 +53,6 @@ faktöriyel fonksiyon olsun n alsın {
 // Herhangi bir tabanda logaritma: log_taban(x, taban)
 log_taban fonksiyon olsun x, taban alsın {
     ln(x) / ln(taban)'ı döndür
-}
-
-// Güvenli log — negatif girişlerde hata vermez
-güvenli_ln fonksiyon olsun x alsın {
-    x <= 0 ise { -1000.0'ı döndür }
-    ln(x)'i döndür
 }
 
 // ─── Trigonometri Yardımcıları ────────────────────────────────────

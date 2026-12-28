@@ -32,12 +32,15 @@ Bu dosyalar binary içine gömülür ve her dizinden yüklenebilir:
 | `birim_test.hb` | `test_et`, `iddia_et`, `test_raporu` |
 
 Yaygın Rust yerleşikleri arasında `uzunluk`, `listeye_ekle`, `içeriyor`,
-`kırp`, `böl`, `birleştir`, `küçük_harf`, `büyük_harf` ve JSON bulunur.
-Dosya/CSV/JSONL (`huma-stdlib-file`), ağ, süreç, SQLite ve native sınırları
-ayrı crate'lerde yaşar. Kayıtlı yerleşikler argüman sayısını/türünü, sayısal
-sonluluğu ve işlemine uygun boyut sınırlarını doğrular; geçersiz girdi
-yakalanabilir `Hata` üretir. Koleksiyon veya dış kaynak kullanılan kod yine de
-bu hatayı ele almalıdır.
+`sırala`, `ters_çevir`, `anahtarlar`, `değerler`, `anahtar_sil`,
+`anahtar_var_mı`, `kırp`, `soldan_kırp`, `sağdan_kırp`, `konum`, `alt_metin`,
+`böl`, `birleştir`, `küçük_harf`, `büyük_harf`, `hata_fırlat` ve JSON bulunur.
+Dosya/dizin/CSV/JSONL (`huma-stdlib-file`: `dosya_oku`, `dosya_yaz`,
+`dosya_var_mı`, `dosya_sil`, `dizin_listele`, `dizin_mi`, `dizin_oluştur`),
+ağ, süreç, SQLite ve native sınırları ayrı crate'lerde yaşar. Kayıtlı
+yerleşikler argüman sayısını/türünü, sayısal sonluluğu ve işlemine uygun boyut
+sınırlarını doğrular; geçersiz girdi yakalanabilir `Hata` üretir. Koleksiyon
+veya dış kaynak kullanılan kod yine de bu hatayı ele almalıdır.
 
 ## `huma_modulleri/` paketleri
 

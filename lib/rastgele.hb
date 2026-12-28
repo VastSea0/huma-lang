@@ -1,9 +1,7 @@
 // Rastgele İşlemler
 
 r_tamsayı fonksiyon olsun min, max alsın {
-    r = rastgele() olsun
-    sonuc = min + (r * (max - min + 1)) olsun
-    sonuc - (sonuc % 1)'i döndür
+    rastgele_tamsayi(min, max)'ı döndür
 }
 
 r_seç fonksiyon olsun d alsın {
@@ -14,15 +12,20 @@ r_seç fonksiyon olsun d alsın {
 }
 
 r_karıştır fonksiyon olsun d alsın {
-    yeni = d olsun
+    yeni = [] olsun
     boy = uzunluk(d) olsun
     i = 0 olsun
     i < boy olduğu sürece {
-        j = r_tamsayı(0, boy - 1) olsun
+        yeni = listeye_ekle(yeni, d[i]) olsun
+        i = i + 1 olsun
+    }
+    i = boy - 1 olsun
+    i > 0 olduğu sürece {
+        j = r_tamsayı(0, i) olsun
         gecici = yeni[i] olsun
         yeni[i] = yeni[j] olsun
         yeni[j] = gecici olsun
-        i = i + 1 olsun
+        i = i - 1 olsun
     }
     yeni'yi döndür
 }

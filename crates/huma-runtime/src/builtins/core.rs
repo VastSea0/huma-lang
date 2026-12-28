@@ -269,4 +269,12 @@ pub(crate) fn kayit_et(globals: &mut HashMap<String, Deger>) {
             }
         }),
     );
+
+    globals.insert(
+        "hata_fırlat".to_string(),
+        Deger::DahiliFonksiyon(|args| match args.as_slice() {
+            [value] => Deger::Hata(value.to_string()),
+            _ => Deger::Hata("hata_fırlat: tam olarak 1 hata mesajı argümanı gerekir".to_string()),
+        }),
+    );
 }
