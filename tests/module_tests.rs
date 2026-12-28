@@ -365,3 +365,29 @@ sunucu.baslat()'ı yazdır
     assert!(responses[6].starts_with("HTTP/1.1 200") && responses[6].ends_with("kapatildi"));
     assert!(buf.borrow().trim().ends_with('1'), "{}", buf.borrow());
 }
+
+#[test]
+fn huma_sqlite_parametreli_sorgular_ve_kapatma_calisir() {
+    let moduller = proje_koku()
+        .join("huma_modulleri")
+        .to_string_lossy()
+        .to_string();
+    let kod = r#"
+yükle "huma_sqlite"
+vt = Veritabanı() olsun
+vt.kur(":memory:")
+vt.yürüt("CREATE TABLE notlar (id INTEGER PRIMARY KEY, baslik TEXT, puan REAL, aciklama TEXT)") olsun
+saldiri = "a'); DROP TABLE notlar; --" olsun
+vt.yürüt_parametreli("INSERT INTO notlar (baslik, puan, aciklama) VALUES (?1, ?2, ?3)", [saldiri, 4.5, boş]) olsun
+satirlar = vt.sorgula_parametreli("SELECT baslik, puan, aciklama FROM notlar WHERE baslik = ?1", [saldiri]) olsun
+uzunluk(satirlar)'ı yazdır
+satirlar[0].baslik'i yazdır
+satirlar[0].puan'ı yazdır
+satirlar[0].aciklama'yı yazdır
+vt.kapat()'ı yazdır
+vt.kapat()'ı yazdır
+"#;
+    let (cikti, hata_var) = eval_with_paths(kod, vec![moduller]);
+    assert!(!hata_var, "{cikti}");
+    assert_eq!(cikti, "1\na'); DROP TABLE notlar; --\n4.5\nBoş\n1\n0\n");
+}

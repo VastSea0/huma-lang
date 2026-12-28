@@ -141,19 +141,23 @@ pub fn kayit_et(globals: &mut HashMap<String, Deger>) {
     globals.insert(
         "dahili_sql_yürüt".to_string(),
         Deger::DahiliFonksiyon(|args| {
-            let [Deger::Sayi(id), Deger::Metin(sql)] = args.as_slice() else {
-                return if args.len() == 2 {
-                    Deger::Hata(
-                        "dahili_sql_yürüt: bağlantı kimliği ve SQL metni gerekir".to_string(),
-                    )
-                } else {
-                    Deger::Hata(format!(
-                        "dahili_sql_yürüt: tam olarak 2 argüman bekleniyordu; {} geldi",
-                        args.len()
-                    ))
-                };
+            let (id_val, sql, params_val) = match args.as_slice() {
+                [Deger::Sayi(id), Deger::Metin(sql)] => (*id, sql, None),
+                [Deger::Sayi(id), Deger::Metin(sql), params] => (*id, sql, Some(params)),
+                _ => {
+                    return if (2..=3).contains(&args.len()) {
+                        Deger::Hata(
+                            "dahili_sql_yürüt: bağlantı kimliği, SQL metni ve isteğe bağlı parametre listesi gerekir".to_string(),
+                        )
+                    } else {
+                        Deger::Hata(format!(
+                            "dahili_sql_yürüt: 2 veya 3 argüman bekleniyordu; {} geldi",
+                            args.len()
+                        ))
+                    };
+                }
             };
-            let id = match numeric_id(*id, "dahili_sql_yürüt") {
+            let id = match numeric_id(id_val, "dahili_sql_yürüt") {
                 Ok(id) => id,
                 Err(error) => return Deger::Hata(error),
             };
@@ -162,6 +166,13 @@ pub fn kayit_et(globals: &mut HashMap<String, Deger>) {
                     "dahili_sql_yürüt: SQL metni {MAX_SQL_BYTES} bayt sınırını aşıyor"
                 ));
             }
+            let params = match params_val {
+                Some(value) => match sql_parametreleri(value, "dahili_sql_yürüt") {
+                    Ok(params) => params,
+                    Err(error) => return Deger::Hata(error),
+                },
+                None => Vec::new(),
+            };
             if let Some(error) = capability_error("dahili_sql_yürüt") {
                 return error;
             }
@@ -178,7 +189,7 @@ pub fn kayit_et(globals: &mut HashMap<String, Deger>) {
                     "dahili_sql_yürüt: {id} kimlikli bağlantı bulunamadı"
                 ));
             };
-            match connection.execute(sql, []) {
+            match connection.execute(sql, rusqlite::params_from_iter(params.iter())) {
                 Ok(affected) => Deger::Sayi(affected as f64),
                 Err(error) => Deger::Hata(format!("dahili_sql_yürüt: {error}")),
             }
@@ -191,18 +202,69 @@ pub fn kayit_et(globals: &mut HashMap<String, Deger>) {
     );
 }
 
-fn sql_query(args: Vec<Deger>) -> Deger {
-    let [Deger::Sayi(id), Deger::Metin(sql)] = args.as_slice() else {
-        return if args.len() == 2 {
-            Deger::Hata("dahili_sql_sorgula: bağlantı kimliği ve SQL metni gerekir".to_string())
-        } else {
-            Deger::Hata(format!(
-                "dahili_sql_sorgula: tam olarak 2 argüman bekleniyordu; {} geldi",
-                args.len()
-            ))
-        };
+fn sql_parametreleri(
+    value: &Deger,
+    operation: &str,
+) -> Result<Vec<rusqlite::types::Value>, String> {
+    let Deger::Liste(items) = value else {
+        return Err(format!("{operation}: parametreler liste olmalıdır"));
     };
-    let id = match numeric_id(*id, "dahili_sql_sorgula") {
+    let items = items
+        .try_borrow()
+        .map_err(|_| format!("{operation}: parametre listesi kullanımda"))?;
+    if items.len() > MAX_ITEMS {
+        return Err(format!(
+            "{operation}: parametre sayısı {MAX_ITEMS} öğelik güvenlik sınırını aşıyor"
+        ));
+    }
+    let mut params = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let converted = match item {
+            Deger::Bos => rusqlite::types::Value::Null,
+            Deger::Sayi(number) => {
+                if !number.is_finite() {
+                    return Err(format!(
+                        "{operation}: {index}. parametre sonlu bir sayı olmalıdır"
+                    ));
+                }
+                if number.fract() == 0.0 && *number >= i64::MIN as f64 && *number <= i64::MAX as f64
+                {
+                    rusqlite::types::Value::Integer(*number as i64)
+                } else {
+                    rusqlite::types::Value::Real(*number)
+                }
+            }
+            Deger::Metin(text) => rusqlite::types::Value::Text(text.clone()),
+            Deger::Bayt(bytes) => rusqlite::types::Value::Blob(bytes.clone()),
+            other => {
+                return Err(format!(
+                    "{operation}: {index}. parametre desteklenmeyen türde: {other}"
+                ));
+            }
+        };
+        params.push(converted);
+    }
+    Ok(params)
+}
+
+fn sql_query(args: Vec<Deger>) -> Deger {
+    let (id_val, sql, params_val) = match args.as_slice() {
+        [Deger::Sayi(id), Deger::Metin(sql)] => (*id, sql, None),
+        [Deger::Sayi(id), Deger::Metin(sql), params] => (*id, sql, Some(params)),
+        _ => {
+            return if (2..=3).contains(&args.len()) {
+                Deger::Hata(
+                    "dahili_sql_sorgula: bağlantı kimliği, SQL metni ve isteğe bağlı parametre listesi gerekir".to_string(),
+                )
+            } else {
+                Deger::Hata(format!(
+                    "dahili_sql_sorgula: 2 veya 3 argüman bekleniyordu; {} geldi",
+                    args.len()
+                ))
+            };
+        }
+    };
+    let id = match numeric_id(id_val, "dahili_sql_sorgula") {
         Ok(id) => id,
         Err(error) => return Deger::Hata(error),
     };
@@ -211,6 +273,13 @@ fn sql_query(args: Vec<Deger>) -> Deger {
             "dahili_sql_sorgula: SQL metni {MAX_SQL_BYTES} bayt sınırını aşıyor"
         ));
     }
+    let params = match params_val {
+        Some(value) => match sql_parametreleri(value, "dahili_sql_sorgula") {
+            Ok(params) => params,
+            Err(error) => return Deger::Hata(error),
+        },
+        None => Vec::new(),
+    };
     if let Some(error) = capability_error("dahili_sql_sorgula") {
         return error;
     }
@@ -246,7 +315,7 @@ fn sql_query(args: Vec<Deger>) -> Deger {
             "dahili_sql_sorgula: sonuç sütun adları benzersiz olmalıdır; AS kullanın".to_string(),
         );
     }
-    let mut rows = match statement.query([]) {
+    let mut rows = match statement.query(rusqlite::params_from_iter(params.iter())) {
         Ok(rows) => rows,
         Err(error) => return Deger::Hata(format!("dahili_sql_sorgula: {error}")),
     };
@@ -352,5 +421,111 @@ mod tests {
         assert!(numeric_id(f64::NAN, "test").is_err());
         assert!(numeric_id(1.5, "test").is_err());
         assert_eq!(numeric_id(1.0, "test").unwrap(), 1);
+    }
+
+    #[test]
+    fn parametreli_sorgular_guvenli_ve_tur_dogru_calisir() {
+        let mut globals = HashMap::new();
+        kayit_et(&mut globals);
+
+        let deny = capability::install(capability::CapabilitySet::deny_all()).unwrap();
+        let Deger::DahiliFonksiyon(connect) = globals["dahili_sql_bağlan"] else {
+            panic!("dahili_sql_bağlan kayıtlı olmalı");
+        };
+        let Deger::DahiliFonksiyon(exec) = globals["dahili_sql_yürüt"] else {
+            panic!("dahili_sql_yürüt kayıtlı olmalı");
+        };
+        let Deger::DahiliFonksiyon(query) = globals["dahili_sql_sorgula"] else {
+            panic!("dahili_sql_sorgula kayıtlı olmalı");
+        };
+        let Deger::DahiliFonksiyon(close) = globals["dahili_sql_kapat"] else {
+            panic!("dahili_sql_kapat kayıtlı olmalı");
+        };
+
+        assert!(matches!(
+            connect(vec![Deger::Metin(":memory:".to_string())]),
+            Deger::Hata(e) if e.contains("yeteneği verilmedi")
+        ));
+        drop(deny);
+
+        let _allow =
+            capability::install(capability::CapabilitySet::deny_all().allow(Capability::Database))
+                .unwrap();
+
+        let Deger::Sayi(conn_id) = connect(vec![Deger::Metin(":memory:".to_string())]) else {
+            panic!("bağlantı açılmalı");
+        };
+        assert_eq!(
+            exec(vec![
+                Deger::Sayi(conn_id),
+                Deger::Metin(
+                    "CREATE TABLE kayitlar (tam INTEGER, gercel REAL, metin TEXT, bos TEXT, ham BLOB)"
+                        .to_string(),
+                ),
+            ]),
+            Deger::Sayi(0.0)
+        );
+
+        let payload = "'; DROP TABLE kayitlar; --".to_string();
+        assert_eq!(
+            exec(vec![
+                Deger::Sayi(conn_id),
+                Deger::Metin(
+                    "INSERT INTO kayitlar (tam, gercel, metin, bos, ham) VALUES (?1, ?2, ?3, ?4, ?5)"
+                        .to_string(),
+                ),
+                Deger::Liste(Gc::new(vec![
+                    Deger::Sayi(7.0),
+                    Deger::Sayi(2.25),
+                    Deger::Metin(payload.clone()),
+                    Deger::Bos,
+                    Deger::Bayt(vec![1, 2, 3]),
+                ])),
+            ]),
+            Deger::Sayi(1.0)
+        );
+
+        assert!(matches!(
+            exec(vec![
+                Deger::Sayi(conn_id),
+                Deger::Metin("SELECT ?1".to_string()),
+                Deger::Liste(Gc::new(vec![Deger::Sayi(f64::NAN)])),
+            ]),
+            Deger::Hata(e) if e.contains("sonlu")
+        ));
+        assert!(matches!(
+            query(vec![
+                Deger::Sayi(conn_id),
+                Deger::Metin("SELECT ?1".to_string()),
+                Deger::Liste(Gc::new(vec![Deger::Liste(Gc::new(Vec::new()))])),
+            ]),
+            Deger::Hata(e) if e.contains("desteklenmeyen türde")
+        ));
+
+        let Deger::Liste(rows) = query(vec![
+            Deger::Sayi(conn_id),
+            Deger::Metin(
+                "SELECT tam, gercel, metin, bos, ham FROM kayitlar WHERE metin = ?1".to_string(),
+            ),
+            Deger::Liste(Gc::new(vec![Deger::Metin(payload.clone())])),
+        ]) else {
+            panic!("sonuç listesi bekleniyordu");
+        };
+        let rows = rows.borrow();
+        assert_eq!(rows.len(), 1);
+        let Deger::Nesne { alanlar, .. } = &rows[0] else {
+            panic!("satır nesnesi bekleniyordu");
+        };
+        let fields = alanlar.borrow();
+        assert_eq!(fields["tam"], Deger::Sayi(7.0));
+        assert_eq!(fields["gercel"], Deger::Sayi(2.25));
+        assert_eq!(fields["metin"], Deger::Metin(payload));
+        assert_eq!(fields["bos"], Deger::Bos);
+        assert_eq!(fields["ham"], Deger::Bayt(vec![1, 2, 3]));
+        drop(fields);
+        drop(rows);
+
+        assert_eq!(close(vec![Deger::Sayi(conn_id)]), Deger::Sayi(1.0));
+        assert!(matches!(close(vec![Deger::Sayi(conn_id)]), Deger::Hata(_)));
     }
 }
