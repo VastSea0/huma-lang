@@ -734,8 +734,7 @@ pub fn sign_current_package(key_path: &Path) -> Result<()> {
         MAX_METADATA_BYTES,
         "Proje metadata'sı",
     )?;
-    let meta: PaketMetadata =
-        serde_json::from_str(&metadata_text).with_context(|| "huma.json parse edilemedi")?;
+    let meta: PaketMetadata = parse_manifest_json(&metadata_text)?;
     validate_package_metadata(&meta, None)?;
     validate_package_tree(&root, &meta)?;
     let hash = calculate_package_hash(&root, &meta)?;
@@ -1089,8 +1088,7 @@ pub fn install_package(input: Option<&str>, trusted: bool) -> Result<()> {
         MAX_METADATA_BYTES,
         "Proje metadata'sı",
     )?;
-    let mut project: PaketMetadata = serde_json::from_slice(&project_bytes)
-        .with_context(|| "huma.json geçerli paket metadata'sı değil")?;
+    let mut project: PaketMetadata = parse_manifest_json_bytes(&project_bytes)?;
     validate_package_metadata(&project, None)?;
 
     let (roots, explicitly_added) = match input {
@@ -1143,6 +1141,7 @@ pub fn install_package(input: Option<&str>, trusted: bool) -> Result<()> {
         }
     };
 
+    let manifest_modified = explicitly_added.is_some();
     let resolved = resolve_local_packages(&roots, trusted)?;
     if let Some(root_name) = explicitly_added {
         let root = resolved
@@ -1154,7 +1153,13 @@ pub fn install_package(input: Option<&str>, trusted: bool) -> Result<()> {
             .get_or_insert_with(HashMap::new)
             .insert(root_name, format!("^{}", root.meta.surum));
     }
-    install_resolved_transaction(resolved, project, &project_bytes, trusted)
+    install_resolved_transaction(
+        resolved,
+        project,
+        &project_bytes,
+        manifest_modified,
+        trusted,
+    )
 }
 
 /// [4] Yerel workspace'te paketi arar (mono-repo senaryosu)
@@ -1520,7 +1525,7 @@ fn prepare_packages(
                 }
                 cleanup_stages(&mut prepared);
                 return Err(anyhow!(
-                    "'{}' paketi Ed25519 imzası taşımıyor. Güvenli kurulum varsayılanı \n+                     imza ister; yalnız denetlediğiniz yerel geliştirme kaynağı için \n+                     açıkça '--güvenilir' verin.",
+                    "'{}' paketi Ed25519 imzası taşımıyor. Yalnızca denetlediğiniz yerel geliştirme kaynağı için '--güvenilir' verin.",
                     package.meta.ad
                 ));
             }
@@ -1574,6 +1579,7 @@ fn install_resolved_transaction(
     resolved: Vec<ResolvedPackage>,
     project: PaketMetadata,
     original_project: &[u8],
+    manifest_modified: bool,
     allow_unsigned_local: bool,
 ) -> Result<()> {
     let mut prepared = prepare_packages(resolved, allow_unsigned_local)?;
@@ -1666,7 +1672,7 @@ fn install_resolved_transaction(
         swaps.push(DirectorySwap { target, backup });
     }
 
-    let project_changed = project_json != original_project;
+    let project_changed = manifest_modified && project_json != original_project;
     if project_changed {
         if let Err(error) = atomic_write(Path::new(PROJECT_FILE), &project_json) {
             let rollback_errors = rollback_directory_swaps(&mut swaps);
@@ -1892,8 +1898,7 @@ pub fn verify_package() -> Result<()> {
         MAX_METADATA_BYTES,
         "Proje metadata'sı",
     )?;
-    let meta: PaketMetadata =
-        serde_json::from_str(&meta_content).with_context(|| "huma.json parse edilemedi")?;
+    let meta: PaketMetadata = parse_manifest_json(&meta_content)?;
     validate_package_metadata(&meta, None)?;
     let project_root = std::env::current_dir()?;
     let entry_path = project_root.join(&meta.giris);
@@ -1978,8 +1983,7 @@ pub fn remove_package(name: &str) -> Result<()> {
     )?;
     let original_lock =
         read_bytes_limited(Path::new(LOCK_FILE), MAX_METADATA_BYTES, "Kilit dosyası")?;
-    let mut project: PaketMetadata =
-        serde_json::from_slice(&original_project).with_context(|| "huma.json parse edilemedi")?;
+    let mut project: PaketMetadata = parse_manifest_json_bytes(&original_project)?;
     validate_package_metadata(&project, None)?;
     let mut lock: PaketKilit =
         serde_json::from_slice(&original_lock).with_context(|| "huma.lock parse edilemedi")?;
@@ -2205,6 +2209,66 @@ impl std::fmt::Display for BetikCikisKodu {
 }
 
 /// Mevcut dizindeki huma.json dosyasını okur
+fn format_serde_error_tr(err: &serde_json::Error) -> String {
+    let raw = err.to_string();
+    let msg = raw.split(" at line ").next().unwrap_or(raw.as_str()).trim();
+    if let Some(rest) = msg.strip_prefix("missing field `") {
+        if let Some(field) = rest.split('`').next() {
+            return format!("zorunlu '{field}' alanı eksik");
+        }
+    }
+    if let Some(rest) = msg.strip_prefix("unknown field `") {
+        if let Some(field) = rest.split('`').next() {
+            return format!("bilinmeyen '{field}' alanı");
+        }
+    }
+    if msg.starts_with("invalid type:") {
+        return format!("geçersiz alan türü ({msg})");
+    }
+    if msg.contains("EOF while parsing") {
+        return "beklenmeyen dosya sonu (eksik parantez veya tırnak olabilir)".to_string();
+    }
+    if msg.contains("expected value") {
+        return "geçersiz JSON değeri".to_string();
+    }
+    if msg.contains("key must be a string") {
+        return "JSON nesne anahtarı metin (çift tırnaklı) olmalıdır".to_string();
+    }
+    if msg.contains("trailing comma") {
+        return "son elemandan sonra fazladan virgül var".to_string();
+    }
+    if msg.contains("expected `,` or `}`") {
+        return "',' veya '}' bekleniyordu".to_string();
+    }
+    if msg.contains("expected `,` or `]`") {
+        return "',' veya ']' bekleniyordu".to_string();
+    }
+    if msg.contains("expected `:`") {
+        return "':' bekleniyordu".to_string();
+    }
+    if msg.contains("trailing characters") {
+        return "JSON değerinden sonra beklenmeyen karakterler var".to_string();
+    }
+    msg.to_string()
+}
+
+fn parse_manifest_json(content: &str) -> Result<PaketMetadata> {
+    serde_json::from_str::<PaketMetadata>(content).map_err(|err| {
+        anyhow!(
+            "huma.json geçersiz (satır {}, sütun {}): {}",
+            err.line(),
+            err.column(),
+            format_serde_error_tr(&err)
+        )
+    })
+}
+
+fn parse_manifest_json_bytes(bytes: &[u8]) -> Result<PaketMetadata> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| anyhow!("huma.json geçerli UTF-8 kodlamasında değil"))?;
+    parse_manifest_json(text)
+}
+
 pub fn get_local_metadata() -> Result<PaketMetadata> {
     if !Path::new(PROJECT_FILE).exists() {
         return Err(anyhow!(
@@ -2216,7 +2280,7 @@ pub fn get_local_metadata() -> Result<PaketMetadata> {
         MAX_METADATA_BYTES,
         "Proje metadata'sı",
     )?;
-    let meta: PaketMetadata = serde_json::from_str(&s)?;
+    let meta: PaketMetadata = parse_manifest_json(&s)?;
     validate_package_metadata(&meta, None)?;
     Ok(meta)
 }

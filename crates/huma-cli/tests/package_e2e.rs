@@ -4,6 +4,38 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(prefix: &str) -> Self {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("Sistem saati Unix epoch sonrasında olmalı")
+            .as_nanos();
+        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|path| path.parent())
+            .expect("Workspace kökü bulunmalı")
+            .to_path_buf();
+        let path =
+            workspace
+                .join("target")
+                .join(format!("{prefix}_{}_{}", std::process::id(), nonce));
+        fs::create_dir_all(&path).expect("Geçici dizin oluşturulmalı");
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 fn run_huma(project: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_huma"))
         .args(arguments)
@@ -60,19 +92,8 @@ fn create_test_package(
 
 #[test]
 fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let base =
-        workspace
-            .join("target")
-            .join(format!("huma_package_e2e_{}_{}", std::process::id(), nonce));
+    let _guard = TempDir::new("huma_package_e2e");
+    let base = _guard.path().to_path_buf();
     let project = base.join("proje");
     let repo = base.join("depo");
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
@@ -99,7 +120,12 @@ fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
         !unsigned.status.success(),
         "İmzasız paket açık güven onayı olmadan kurulmamalı"
     );
-    assert!(String::from_utf8_lossy(&unsigned.stderr).contains("Ed25519 imzası taşımıyor"));
+    let unsigned_stderr = String::from_utf8_lossy(&unsigned.stderr);
+    assert!(
+        unsigned_stderr.contains("Ed25519 imzası taşımıyor"),
+        "{unsigned_stderr}"
+    );
+    assert!(!unsigned_stderr.contains("\n+"), "{unsigned_stderr}");
 
     let install = run_huma_with_source(&project, &repo, &["kur", "ust_pkg", "--güvenilir"]);
     assert_success(&install, "Geçişli paket kurulumu");
@@ -146,25 +172,12 @@ fn gecisli_paket_kurulum_dogrulama_ve_kaldirma_uctan_uca_calisir() {
         &run_huma(&project, &["paket", "sil", "huma_sqlite"]),
         "Yerleşik huma_sqlite kaldırma",
     );
-
-    fs::remove_dir_all(&base).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn run_komutu_bulunan_betigin_calisma_hatasini_ortmez() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let project =
-        workspace
-            .join("target")
-            .join(format!("huma_script_e2e_{}_{}", std::process::id(), nonce));
+    let _guard = TempDir::new("huma_script_e2e");
+    let project = _guard.path().to_path_buf();
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     assert_success(&run_huma(&project, &["ilkle"]), "Proje ilkleme");
 
@@ -190,26 +203,12 @@ fn run_komutu_bulunan_betigin_calisma_hatasini_ortmez() {
         "Gerçek betik hatası korunmalı:\n{stderr}"
     );
     assert!(!stderr.contains("'hata' adlı dosya veya proje betiği bulunamadı"));
-
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn dogrudan_dosya_ve_eval_calistirma_calisir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let project = workspace.join("target").join(format!(
-        "huma_direct_run_e2e_{}_{}",
-        std::process::id(),
-        nonce
-    ));
+    let _guard = TempDir::new("huma_direct_run_e2e");
+    let project = _guard.path().to_path_buf();
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     assert_success(&run_huma(&project, &["ilkle"]), "Proje ilkleme");
 
@@ -247,25 +246,12 @@ fn dogrudan_dosya_ve_eval_calistirma_calisir() {
         &run_huma(&project, &["paket", "run", "baslat"]),
         "Yönetilen paket betiği",
     );
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn cikis_kodlari_hata_sinifini_yansitir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let project = workspace.join("target").join(format!(
-        "huma_exit_codes_e2e_{}_{}",
-        std::process::id(),
-        nonce
-    ));
+    let _guard = TempDir::new("huma_exit_codes_e2e");
+    let project = _guard.path().to_path_buf();
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     assert_success(&run_huma(&project, &["ilkle"]), "Proje ilkleme");
     fs::write(project.join("sozdizimi.hb"), "x = (").expect("Kaynak yazılmalı");
@@ -351,25 +337,12 @@ fn cikis_kodlari_hata_sinifini_yansitir() {
         assert_eq!(envelope["code"], code, "{envelope}");
         assert_eq!(envelope["category"], category, "{envelope}");
     }
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn test_komutu_paket_disi_ve_paket_testlerini_calistirir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let root = workspace.join("target").join(format!(
-        "huma_test_command_e2e_{}_{}",
-        std::process::id(),
-        nonce
-    ));
+    let _guard = TempDir::new("huma_test_command_e2e");
+    let root = _guard.path().to_path_buf();
     let package = root.join("paket");
     fs::create_dir_all(package.join("tests")).expect("Geçici dizinler oluşturulmalı");
     assert_success(&run_huma(&package, &["ilkle"]), "Paket ilkleme");
@@ -424,24 +397,12 @@ fn test_komutu_paket_disi_ve_paket_testlerini_calistirir() {
     );
     let stdout = String::from_utf8_lossy(&mismatch.stdout);
     assert!(stdout.contains("cikti.hb ... ERROR"), "{stdout}");
-    fs::remove_dir_all(&root).expect("Geçici dizin temizlenmeli");
 }
 
 #[test]
 fn bagimliliksiz_projede_kur_kilit_uretir_ve_proje_calisir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let project =
-        workspace
-            .join("target")
-            .join(format!("huma_no_deps_e2e_{}_{}", std::process::id(), nonce));
+    let _guard = TempDir::new("huma_no_deps_e2e");
+    let project = _guard.path().to_path_buf();
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     // `ilkle` kullanmadan elle yazılmış, bağımlılıksız ve kilitsiz manifest.
     fs::write(
@@ -476,25 +437,12 @@ fn bagimliliksiz_projede_kur_kilit_uretir_ve_proje_calisir() {
     // stdout yalnız programın çıktısını taşımalı; betik bilgisi stderr'dedir.
     assert_eq!(String::from_utf8_lossy(&after.stdout), "çalıştı\n");
     assert!(String::from_utf8_lossy(&after.stderr).contains("baslat betiği çalıştırılıyor"));
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let project = workspace.join("target").join(format!(
-        "huma_lock_integrity_e2e_{}_{}",
-        std::process::id(),
-        nonce
-    ));
+    let _guard = TempDir::new("huma_lock_integrity_e2e");
+    let project = _guard.path().to_path_buf();
     fs::create_dir_all(&project).expect("Geçici proje dizini oluşturulmalı");
     assert_success(&run_huma(&project, &["ilkle"]), "Proje ilkleme");
     assert_success(
@@ -534,24 +482,12 @@ fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
     );
     let direct_stderr = String::from_utf8_lossy(&direct_tampered.stderr);
     assert!(direct_stderr.contains("Bütünlük hatası"), "{direct_stderr}");
-    fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
 
 #[test]
 fn kaynak_alintili_tani_ve_oneri_gosterilir() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Sistem saati Unix epoch sonrasında olmalı")
-        .as_nanos();
-    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|path| path.parent())
-        .expect("Workspace kökü bulunmalı")
-        .to_path_buf();
-    let dir =
-        workspace
-            .join("target")
-            .join(format!("huma_diag_e2e_{}_{}", std::process::id(), nonce));
+    let _guard = TempDir::new("huma_diag_e2e");
+    let dir = _guard.path().to_path_buf();
     fs::create_dir_all(&dir).expect("Geçici dizin oluşturulmalı");
 
     // Yazım hatası önerisi + kaynak alıntısı + NO_COLOR (renksiz çıktı) + zaman damgası yok
@@ -591,6 +527,65 @@ fn kaynak_alintili_tani_ve_oneri_gosterilir() {
     assert_eq!(deep.status.code(), Some(4));
     let deep_stderr = String::from_utf8_lossy(&deep.stderr);
     assert!(deep_stderr.contains("×"), "{deep_stderr}");
+}
 
-    fs::remove_dir_all(&dir).expect("Geçici dizin temizlenmeli");
+#[test]
+fn kur_parametresiz_huma_json_dosyasini_yeniden_yazmaz() {
+    let temp = TempDir::new("huma_no_rewrite_e2e");
+    let project = temp.path();
+    let custom_manifest = r#"{
+  "surum": "0.1.0",
+  "ad": "koru_test",
+  "aciklama": "B-063 testi",
+  "yazar": "Test",
+  "giris": "ana.hb",
+  "huma_surum": ">=0.6.0",
+  "lisans": "MIT",
+  "bagimliliklar": { "huma_sqlite": "^2.0.0" },
+  "betikler": {}
+}"#;
+    fs::write(project.join("huma.json"), custom_manifest).expect("manifest yazılmalı");
+    fs::write(project.join("ana.hb"), "1'i yazdır\n").expect("giriş yazılmalı");
+
+    assert_success(&run_huma(project, &["kur", "--güvenilir"]), "kur");
+    let after = fs::read_to_string(project.join("huma.json")).expect("manifest okunmalı");
+    assert_eq!(
+        after, custom_manifest,
+        "huma kur huma.json'u yeniden yazmamalı"
+    );
+}
+
+#[test]
+fn gecersiz_huma_json_turkce_konumlu_hata_verir() {
+    let temp = TempDir::new("huma_manifest_err_e2e");
+    let project = temp.path();
+    fs::write(
+        project.join("huma.json"),
+        r#"{
+  "ad": "eksik",
+  "surum": "0.1.0",
+  "aciklama": "Eksik alan",
+  "yazar": "Test"
+}"#,
+    )
+    .expect("manifest yazılmalı");
+
+    let missing = run_huma(project, &["paket", "doğrula"]);
+    assert!(!missing.status.success());
+    let stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(stderr.contains("huma.json geçersiz (satır "), "{stderr}");
+    assert!(stderr.contains("zorunlu 'giris' alanı eksik"), "{stderr}");
+
+    fs::write(project.join("huma.json"), r#"{ "ad": "#).expect("bozuk manifest yazılmalı");
+    let syntax = run_huma(project, &["kur"]);
+    assert!(!syntax.status.success());
+    let syntax_stderr = String::from_utf8_lossy(&syntax.stderr);
+    assert!(
+        syntax_stderr.contains("huma.json geçersiz (satır "),
+        "{syntax_stderr}"
+    );
+    assert!(
+        syntax_stderr.contains("beklenmeyen dosya sonu"),
+        "{syntax_stderr}"
+    );
 }

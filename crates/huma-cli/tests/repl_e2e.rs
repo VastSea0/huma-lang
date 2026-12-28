@@ -28,6 +28,14 @@ fn run_repl_with_input(dir: &std::path::Path, input: &str) -> (String, String, i
     )
 }
 
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
 fn repl_cok_satirli_ifade_ve_meta_komutlari_calisir() {
     let nonce = SystemTime::now()
@@ -39,11 +47,13 @@ fn repl_cok_satirli_ifade_ve_meta_komutlari_calisir() {
         .and_then(|p| p.parent())
         .expect("workspace kökü")
         .to_path_buf();
-    let dir =
-        workspace
-            .join("target")
-            .join(format!("huma_repl_e2e_{}_{}", std::process::id(), nonce));
-    fs::create_dir_all(&dir).expect("geçici dizin");
+    let temp = TempDir(workspace.join("target").join(format!(
+        "huma_repl_e2e_{}_{}",
+        std::process::id(),
+        nonce
+    )));
+    let dir = &temp.0;
+    fs::create_dir_all(dir).expect("geçici dizin");
     fs::write(dir.join("yardimci.hb"), "sabit = 40 olsun\n").expect("yardımcı dosya");
 
     let script = concat!(
@@ -65,7 +75,7 @@ fn repl_cok_satirli_ifade_ve_meta_komutlari_calisir() {
         ":çıkış\n",
     );
 
-    let (stdout, stderr, code) = run_repl_with_input(&dir, script);
+    let (stdout, stderr, code) = run_repl_with_input(dir, script);
     assert_eq!(code, 0, "stderr:\n{stderr}");
     assert!(stdout.contains("=> 5"), "{stdout}");
     assert!(stdout.contains("=> 17"), "{stdout}");
@@ -81,6 +91,4 @@ fn repl_cok_satirli_ifade_ve_meta_komutlari_calisir() {
     assert!(!stdout.contains("=> boş"), "{stdout}");
     assert!(stderr.contains("hata[HUMA-RUNTIME-0001]:"), "{stderr}");
     assert!(stderr.contains("--> <repl>:1:1"), "{stderr}");
-
-    fs::remove_dir_all(&dir).expect("geçici dizin temizlenmeli");
 }
