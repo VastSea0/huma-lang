@@ -54,9 +54,15 @@ cargo run --locked -p huma-cli -- test tests
 
 ## İlk program
 
-Her Hüma programı paket yöneticisiyle oluşturulur ve `huma.json` içindeki bir
-paket betiği üzerinden çalıştırılır. Gevşek `.hb` dosyalarının doğrudan
-yürütülmesi kapalıdır:
+Tekil bir `.hb` dosyası veya satır içi ifade doğrudan çalıştırılabilir
+(dış dünya yetenekleri varsayılan olarak kapalıdır):
+
+```bash
+huma merhaba.hb
+huma -e '"Merhaba, Hüma!"'\''ı yazdır'
+```
+
+Paketli projede ise:
 
 ```bash
 huma paket yeni fibonacci_uygulamasi

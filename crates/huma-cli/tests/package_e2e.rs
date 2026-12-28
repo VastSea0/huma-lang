@@ -195,7 +195,7 @@ fn run_komutu_bulunan_betigin_calisma_hatasini_ortmez() {
 }
 
 #[test]
-fn program_yalniz_paket_yoneticisi_betigiyle_calistirilir() {
+fn dogrudan_dosya_ve_eval_calistirma_calisir() {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("Sistem saati Unix epoch sonrasında olmalı")
@@ -206,7 +206,7 @@ fn program_yalniz_paket_yoneticisi_betigiyle_calistirilir() {
         .expect("Workspace kökü bulunmalı")
         .to_path_buf();
     let project = workspace.join("target").join(format!(
-        "huma_managed_run_e2e_{}_{}",
+        "huma_direct_run_e2e_{}_{}",
         std::process::id(),
         nonce
     ));
@@ -219,14 +219,29 @@ fn program_yalniz_paket_yoneticisi_betigiyle_calistirilir() {
         .map(|name| format!("{name}.hb"))
         .expect("Giriş adı üretilebilmeli");
     let direct = run_huma(&project, &["run", &entry]);
-    assert!(
-        !direct.status.success(),
-        "Doğrudan dosya çalıştırma kapanmalı"
+    assert_success(&direct, "Doğrudan huma run");
+
+    let bare = run_huma(&project, &[&entry]);
+    assert_success(&bare, "Doğrudan huma <dosya.hb>");
+
+    let eval = run_huma(&project, &["-e", "(2 + 3)'ü yazdır"]);
+    assert_success(&eval, "huma -e");
+    assert_eq!(String::from_utf8_lossy(&eval.stdout), "5\n");
+
+    let run_eval_vm = run_huma(&project, &["run", "--vm", "-e", "(4 * 5)'i yazdır"]);
+    assert_success(&run_eval_vm, "huma run --vm -e");
+    assert_eq!(String::from_utf8_lossy(&run_eval_vm.stdout), "20\n");
+
+    fs::write(project.join("ornek.hb"), "42'yi yazdır\n").expect("Kaynak yazılmalı");
+    assert_success(
+        &run_huma(&project, &["build", "ornek.hb"]),
+        "Varsayılan çıktı adıyla derleme",
     );
     assert!(
-        String::from_utf8_lossy(&direct.stderr).contains("yalnız paket yöneticisiyle"),
-        "Hata paket yöneticisi kullanımını açıklamalı"
+        project.join("ornek.hbc").is_file(),
+        "build çıktısı kaynak adından türetilmeli"
     );
+    assert!(!project.join("cikti.hbc").exists());
 
     assert_success(
         &run_huma(&project, &["paket", "run", "baslat"]),
@@ -264,7 +279,6 @@ fn cikis_kodlari_hata_sinifini_yansitir() {
     manifest["betikler"]["calisma"] = Value::from("huma run calisma.hb");
     manifest["betikler"]["sozdizimi"] = Value::from("huma run sozdizimi.hb");
     fs::write(&manifest_path, manifest.to_string()).expect("Manifest yazılmalı");
-    let root = project.canonicalize().expect("Proje kökü çözülmeli");
 
     let cases: [(&[&str], i32); 8] = [
         (&["paket", "run", "calisma"], 4),
@@ -280,7 +294,6 @@ fn cikis_kodlari_hata_sinifini_yansitir() {
         let output = Command::new(env!("CARGO_BIN_EXE_huma"))
             .args(arguments)
             .current_dir(&project)
-            .env("HUMA_MANAGED_RUN_ROOT", &root)
             .output()
             .expect("Hüma CLI başlatılmalı");
         assert_eq!(
@@ -297,7 +310,6 @@ fn cikis_kodlari_hata_sinifini_yansitir() {
         let output = Command::new(env!("CARGO_BIN_EXE_huma"))
             .args(arguments)
             .current_dir(&project)
-            .env("HUMA_MANAGED_RUN_ROOT", &root)
             .output()
             .expect("Hüma CLI başlatılmalı");
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -326,7 +338,6 @@ fn cikis_kodlari_hata_sinifini_yansitir() {
         let output = Command::new(env!("CARGO_BIN_EXE_huma"))
             .args(arguments)
             .current_dir(&project)
-            .env("HUMA_MANAGED_RUN_ROOT", &root)
             .output()
             .expect("Hüma CLI başlatılmalı");
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -510,5 +521,18 @@ fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
     assert!(!tampered.status.success(), "Kurcalanmış paket çalışmamalı");
     let stderr = String::from_utf8_lossy(&tampered.stderr);
     assert!(stderr.contains("Bütünlük hatası"), "{stderr}");
+
+    let entry = project
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| format!("{name}.hb"))
+        .expect("Giriş adı üretilebilmeli");
+    let direct_tampered = run_huma(&project, &["run", &entry]);
+    assert!(
+        !direct_tampered.status.success(),
+        "Doğrudan çalıştırma da kurcalanmış paketi reddetmeli"
+    );
+    let direct_stderr = String::from_utf8_lossy(&direct_tampered.stderr);
+    assert!(direct_stderr.contains("Bütünlük hatası"), "{direct_stderr}");
     fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }

@@ -48,8 +48,15 @@ cargo run --locked -p huma-cli -- test tests
 
 ## Example
 
-Every Hüma program is created with the package manager and executed through a
-script in `huma.json`. Direct execution of loose `.hb` files is disabled:
+Standalone `.hb` files and inline snippets run directly with external
+capabilities denied by default:
+
+```bash
+huma hello.hb
+huma -e '"Hello, Hüma!"'\''ı yazdır'
+```
+
+For a managed package project:
 
 ```bash
 huma package new fibonacci_app

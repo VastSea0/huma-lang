@@ -1,12 +1,14 @@
 //! # Hüma CLI — Unified Entry Point
 //!
 //! ```text
-//! huma paket run <betik>            # huma.json betiğini çalıştır (programlar için tek yol)
-//! huma run   <dosya.hb>             # Yalnız bir paket betiğinin içinden
-//! huma build <dosya.hb> [çıktı.hbc] # Bytecode'a derle (yalnız paket betiğinden)
-//! huma exec  <dosya.hbc>            # Bytecode çalıştır (yalnız paket betiğinden)
+//! huma <dosya.hb>                   # Doğrudan .hb dosyasını çalıştır
+//! huma -e '<kod>'                   # Satır içi Hüma kodunu çalıştır
+//! huma run   <dosya.hb|betik> [--vm]# Dosya veya huma.json betiği çalıştır
+//! huma build <dosya.hb> [-o çıktı]  # Bytecode'a derle (varsayılan: <ad>.hbc)
+//! huma exec  <dosya.hbc>            # Bytecode çalıştır
 //! huma repl                         # Etkileşimli REPL
 //! huma test  [yol]                  # Testleri çalıştır (tests/ veya *_test.hb)
+//! huma paket run <betik>            # huma.json betiğini yönetilen ortamda çalıştır
 //! huma version                      # Sürüm bilgisi
 //! ```
 
@@ -47,6 +49,10 @@ struct Cli {
     /// Directly run a .hb source file (shortcut for `huma run <dosya>`)
     #[arg(value_name = "DOSYA")]
     file: Option<String>,
+
+    /// Execute inline Hüma code directly
+    #[arg(short = 'e', long = "eval", alias = "ifade", value_name = "KOD")]
+    eval: Option<String>,
 
     /// Output diagnostics in JSON (machine-readable) format
     #[arg(long, global = true)]
@@ -103,11 +109,15 @@ impl From<CapabilityArg> for huma_core::capability::Capability {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Projedeki bir betiği veya (yalnız bir paket betiğinin içinden) bir .hb dosyasını çalıştır
+    /// Bir .hb dosyasını, satır içi kodu veya huma.json içindeki betiği çalıştır
     #[command(alias = "çalıştır")]
     Run {
         /// .hb dosyası veya huma.json içindeki betik adı
         target: Option<String>,
+
+        /// Satır içi Hüma kodunu doğrudan çalıştır
+        #[arg(short = 'e', long = "eval", alias = "ifade", value_name = "KOD")]
+        eval: Option<String>,
 
         /// Bytecode Sanal Makinesi (VM) kullanarak çalıştır
         #[arg(long = "vm")]
@@ -120,9 +130,9 @@ enum Commands {
         /// Derlenecek .hb dosyası
         file: String,
 
-        /// Çıktı bytecode dosyası (varsayılan: cikti.hbc)
-        #[arg(short, long, default_value = "cikti.hbc")]
-        output: String,
+        /// Çıktı bytecode dosyası (varsayılan: kaynakla aynı adda .hbc)
+        #[arg(short, long)]
+        output: Option<String>,
 
         /// Derleme sonucunu JSON olarak yazdır
         #[arg(long)]
@@ -161,12 +171,6 @@ enum Commands {
         /// İsteğe bağlı: tek bir .hb dosyası veya bir klasör yolu
         target: Option<String>,
     },
-
-    /// `huma test`'in her test dosyası için başlattığı iç alt süreç. Test
-    /// koşucusu yöneten ebeveyn olduğundan paket yöneticisi denetimi
-    /// uygulanmaz; yetenekler kapalı kalır.
-    #[command(name = "__test-dosyasi", hide = true)]
-    TestDosyasi { file: String },
 
     /// Paket yöneticisi (yerel kütüphane kurma, silme ve doğrulama)
     #[command(alias = "package")]
@@ -335,8 +339,17 @@ fn run(cli: Cli) -> i32 {
         }
     };
     let result = match cli.command {
-        Some(Commands::Run { target, vm }) => {
-            if let Some(t) = target {
+        Some(Commands::Run { target, eval, vm }) => {
+            if let Some(code) = eval {
+                if target.is_some() {
+                    Err(anyhow!(
+                        "'-e/--eval' ile birlikte dosya veya betik adı verilemez."
+                    ))
+                } else {
+                    package_manager::verify_project_lock_if_present()
+                        .and_then(|()| commands::run_source(&code, vm, trusted_in_process_ffi))
+                }
+            } else if let Some(t) = target {
                 if std::path::Path::new(&t).is_file() {
                     package_manager::require_managed_run(std::path::Path::new(&t)).and_then(|()| {
                         if vm {
@@ -370,7 +383,7 @@ fn run(cli: Cli) -> i32 {
                             package_manager::run_script("start")
                         } else {
                             Err(anyhow!(
-                                "Paketin 'baslat' veya 'start' betiği yok. Hüma programları yalnız 'huma paket run <betik>' üzerinden çalıştırılır; huma.json içine bir betik ekleyin."
+                                "Paketin 'baslat' veya 'start' betiği yok. Bir .hb dosyası verin, '-e' kullanın veya huma.json içine bir betik ekleyin."
                             ))
                         }
                     }
@@ -381,6 +394,7 @@ fn run(cli: Cli) -> i32 {
             }
         }
         Some(Commands::Build { file, output, json }) => {
+            let output = output.unwrap_or_else(|| commands::default_bytecode_output(&file));
             package_manager::require_managed_run(std::path::Path::new(&file))
                 .and_then(|()| commands::build_file(&file, &output, json))
         }
@@ -397,7 +411,6 @@ fn run(cli: Cli) -> i32 {
         Some(Commands::Repl) => commands::start_repl(trusted_in_process_ffi),
 
         Some(Commands::Test { target }) => commands::run_tests(target.as_deref()),
-        Some(Commands::TestDosyasi { file }) => commands::run_file(&file, false),
         Some(Commands::Paket { action }) => match action {
             PackageAction::Kur { name, trusted } => {
                 package_manager::install_package(name.as_deref(), trusted)
@@ -440,9 +453,18 @@ fn run(cli: Cli) -> i32 {
             );
             Ok(())
         }
-        // No subcommand — check if a bare file was passed
+        // No subcommand — check if `-e` or a bare file was passed
         None => {
-            if let Some(file) = cli.file {
+            if let Some(code) = cli.eval {
+                if cli.file.is_some() {
+                    Err(anyhow!(
+                        "'-e/--eval' ile birlikte dosya veya betik adı verilemez."
+                    ))
+                } else {
+                    package_manager::verify_project_lock_if_present()
+                        .and_then(|()| commands::run_source(&code, false, trusted_in_process_ffi))
+                }
+            } else if let Some(file) = cli.file {
                 if std::path::Path::new(&file).is_file() {
                     package_manager::require_managed_run(std::path::Path::new(&file))
                         .and_then(|()| commands::run_file(&file, trusted_in_process_ffi))

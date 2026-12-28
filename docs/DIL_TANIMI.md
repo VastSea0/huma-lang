@@ -307,15 +307,19 @@ alt kümedir.
 ## 13. Yetenek ve güvenlik modeli
 
 Dosya okuma/yazma, ağ istemcisi/sunucusu, süreç, FFI ve veritabanı
-yetenekleri varsayılan olarak kapalıdır. Programlar `huma.json` içindeki bir
-betikle çalıştırılır ve betikte yalnız gereken yetenek açıkça verilir:
+yetenekleri varsayılan olarak kapalıdır. Tekil dosyalar doğrudan
+`huma <dosya.hb>`, `huma run <dosya.hb>` veya `huma -e '<kod>'` ile
+yeteneksiz biçimde çalıştırılabilir; gereken yetenek açıkça verilir:
 
 ```bash
-# huma.json → "betikler": { "veri": "huma run uygulama.hb --izin dosya-okuma --izin ağ-istemci" }
+huma run uygulama.hb --izin dosya-okuma --izin ağ-istemci
+# veya huma.json betiği üzerinden:
 huma paket run veri
 ```
 
-`huma run <dosya.hb>` paket yöneticisi betiğinin dışında çağrılırsa reddedilir.
+`huma.json`, `huma.lock` ve `huma_modulleri/` bulunan proje dizinlerinde
+doğrudan çalıştırma da kilit bütünlüğünü doğrular. `huma paket run <betik>`
+çalışma kökünü ve proje dışına taşma denetimini ayrıca uygular.
 
 `ağ-sunucu` yeteneğiyle açılan HTTP sunucusu (`dahili_sunucu_baslat(port)`)
 varsayılan olarak yalnız yerel döngü arayüzünü (127.0.0.1) dinler; başka bir

@@ -39,35 +39,49 @@ fn vm_hazirla(program: huma_core::bytecode::Program, trusted_in_process_ffi: boo
 pub fn run_file(path: &str, trusted_in_process_ffi: bool) -> Result<()> {
     let source = huma_compiler::pipeline::read_source_file(path)
         .with_context(|| format!("'{}' dosyası okunamadı", path))?;
-
-    let mut interp = Yorumlayici::new();
-    yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
-    execute_source(&source, &mut interp)?;
-
-    Ok(())
+    run_source(&source, false, trusted_in_process_ffi)
 }
 
 /// Run a `.hb` source file by compiling to Bytecode and executing in Bytecode VM.
 pub fn run_vm_file(path: &str, trusted_in_process_ffi: bool) -> Result<()> {
-    eprintln!("Uyarı: Hüma VM deneysel bir backend'dir; normatif backend yorumlayıcıdır.");
     let source = huma_compiler::pipeline::read_source_file(path)
         .with_context(|| format!("'{}' dosyası okunamadı", path))?;
+    run_source(&source, true, trusted_in_process_ffi)
+}
 
-    let lexer = Lexer::new(&source);
-    let mut parser = Parser::new(lexer);
-    let (program_ast, diagnostics) = parser.parse_program_with_diagnostics();
-    if let Some(first) = diagnostics.into_iter().next() {
-        return Err(first.into());
+/// Execute inline Hüma source text on the interpreter or VM.
+pub fn run_source(source: &str, vm: bool, trusted_in_process_ffi: bool) -> Result<()> {
+    if vm {
+        eprintln!("Uyarı: Hüma VM deneysel bir backend'dir; normatif backend yorumlayıcıdır.");
+        let lexer = Lexer::new(source);
+        let mut parser = Parser::new(lexer);
+        let (program_ast, diagnostics) = parser.parse_program_with_diagnostics();
+        if let Some(first) = diagnostics.into_iter().next() {
+            return Err(first.into());
+        }
+
+        let mut derleyici = huma_core::compiler::Derleyici::new();
+        let bytecode_prog = derleyici
+            .derle_kontrollu(program_ast)
+            .map_err(huma_core::HumaError::CompileError)?;
+
+        let mut vm = vm_hazirla(bytecode_prog, trusted_in_process_ffi);
+        vm.run_checked()?;
+        Ok(())
+    } else {
+        let mut interp = Yorumlayici::new();
+        yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
+        execute_source(source, &mut interp)
     }
+}
 
-    let mut derleyici = huma_core::compiler::Derleyici::new();
-    let bytecode_prog = derleyici
-        .derle_kontrollu(program_ast)
-        .map_err(huma_core::HumaError::CompileError)?;
-
-    let mut vm = vm_hazirla(bytecode_prog, trusted_in_process_ffi);
-    vm.run_checked()?;
-    Ok(())
+/// Derive the default `.hbc` output path from a `.hb` source path.
+pub fn default_bytecode_output(input: &str) -> String {
+    let path = Path::new(input);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("cikti");
+    let mut out = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    out.push(format!("{stem}.hbc"));
+    out.to_string_lossy().into_owned()
 }
 
 /// Compile a `.hb` file to bytecode.
@@ -127,12 +141,12 @@ pub fn compile_aot(input: &str, output_name: &str, opt_level: u8) -> Result<()> 
 pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
     println!(
         "\n{}  {}",
-        "🌙 Hüma Programlama Dili".bright_cyan().bold(),
+        "Hüma Programlama Dili".bright_cyan().bold(),
         format!("v{}", env!("CARGO_PKG_VERSION")).dimmed(),
     );
     println!(
         "{}",
-        "   Etkileşimli REPL — Çıkmak için 'çıkış' veya 'exit' yazın.".dimmed()
+        "Etkileşimli REPL — Çıkmak için 'çıkış' veya 'exit' yazın.".dimmed()
     );
     println!();
 
@@ -143,7 +157,7 @@ pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
     let mut stdin = stdin.lock();
 
     loop {
-        print!("{} ", "hüma ❯".bright_cyan().bold());
+        print!("{} ", "hüma >".bright_cyan().bold());
         io::stdout().flush()?;
 
         input.clear();
@@ -176,7 +190,7 @@ pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
 
         let trimmed = input.trim();
         if trimmed == "çıkış" || trimmed == "exit" {
-            println!("{}", "Görüşmek üzere! 👋".dimmed());
+            println!("{}", "Çıkıldı.".dimmed());
             break;
         }
         if trimmed.is_empty() {
@@ -346,7 +360,7 @@ fn run_test_file(path: &Path) -> Result<TestOutcome> {
         command.current_dir(root);
     }
     let mut child = command
-        .arg("__test-dosyasi")
+        .arg("run")
         .arg(&path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

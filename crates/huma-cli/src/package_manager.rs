@@ -2340,29 +2340,65 @@ fn kurulu_paketleri_dogrula(lock: &PaketKilit) -> Result<()> {
     Ok(())
 }
 
-/// Bir Hüma programının yalnız paket yöneticisi betiği içinden ve paket
-/// kökünün dışına taşmadan çalıştırıldığını doğrular.
+/// Yönetilen paket betiği (`huma paket run`) içinden çağrıldığında tam kök,
+/// manifest ve kilit doğrulamasını uygular. Doğrudan dosya çalıştırılırken
+/// (`huma dosya.hb`, `huma run dosya.hb` vb.) yalnızca mevcut dizinde
+/// `huma.json`, `huma.lock` ve `huma_modulleri/` birlikte varsa kilit
+/// bütünlüğü denetlenir; dış dünya yetenekleri yine kapalı kalır.
 pub fn require_managed_run(target: &Path) -> Result<()> {
     let project_root = std::env::current_dir()?
         .canonicalize()
         .with_context(|| "Hüma proje kökü çözümlenemedi")?;
-    let managed_root = std::env::var_os(MANAGED_RUN_ROOT_ENV).ok_or_else(|| {
-        anyhow!(
-            "Hüma programları yalnız paket yöneticisiyle çalıştırılır. Önce huma.json içinde bir betik tanımlayın, ardından 'huma paket run <betik>' kullanın."
-        )
-    })?;
-    if Path::new(&managed_root) != project_root {
-        return Err(anyhow!(
-            "Paket yöneticisi çalışma kökü mevcut proje köküyle uyuşmuyor."
-        ));
+    let managed_root = std::env::var_os(MANAGED_RUN_ROOT_ENV);
+    if let Some(managed_root) = managed_root {
+        if Path::new(&managed_root) != project_root {
+            return Err(anyhow!(
+                "Paket yöneticisi çalışma kökü mevcut proje köküyle uyuşmuyor."
+            ));
+        }
+
+        let metadata = get_local_metadata()?;
+        if !Path::new(LOCK_FILE).is_file() {
+            return Err(anyhow!(
+                "Yönetilen çalıştırma için huma.lock zorunludur. 'huma paket kur' çalıştırın."
+            ));
+        }
+        verify_lock_against_metadata(&metadata)?;
+
+        let candidate = if target.is_absolute() {
+            target.to_path_buf()
+        } else {
+            project_root.join(target)
+        };
+        let canonical_target = candidate
+            .canonicalize()
+            .with_context(|| format!("Program yolu bulunamadı: {}", target.display()))?;
+        if !canonical_target.starts_with(&project_root) {
+            return Err(anyhow!(
+                "Paket betiği proje kökünün dışındaki bir programı çalıştıramaz: {}",
+                target.display()
+            ));
+        }
+        return Ok(());
     }
 
-    let metadata = get_local_metadata()?;
-    if !Path::new(LOCK_FILE).is_file() {
-        return Err(anyhow!(
-            "Yönetilen çalıştırma için huma.lock zorunludur. 'huma paket kur' çalıştırın."
-        ));
+    verify_project_lock_if_present()
+}
+
+/// Mevcut dizinde `huma.json`, `huma.lock` ve `huma_modulleri/` birlikte
+/// bulunuyorsa kilit ve kurulu paket bütünlüğünü doğrular.
+pub fn verify_project_lock_if_present() -> Result<()> {
+    if Path::new(PROJECT_FILE).is_file()
+        && Path::new(LOCK_FILE).is_file()
+        && Path::new(PACKAGE_DIR).is_dir()
+    {
+        let metadata = get_local_metadata()?;
+        verify_lock_against_metadata(&metadata)?;
     }
+    Ok(())
+}
+
+fn verify_lock_against_metadata(metadata: &PaketMetadata) -> Result<()> {
     let lock = read_lock_or_default(Path::new(LOCK_FILE))?;
     for (dependency, requirement) in metadata.bagimliliklar.as_ref().into_iter().flatten() {
         let locked = lock.paketler.get(dependency).ok_or_else(|| {
@@ -2385,21 +2421,6 @@ pub fn require_managed_run(target: &Path) -> Result<()> {
     // Kurulu paketler kilitten sapmışsa (elle değiştirilmiş, eski kopya)
     // program çalıştırılmaz.
     kurulu_paketleri_dogrula(&lock)?;
-
-    let candidate = if target.is_absolute() {
-        target.to_path_buf()
-    } else {
-        project_root.join(target)
-    };
-    let canonical_target = candidate
-        .canonicalize()
-        .with_context(|| format!("Program yolu bulunamadı: {}", target.display()))?;
-    if !canonical_target.starts_with(&project_root) {
-        return Err(anyhow!(
-            "Paket betiği proje kökünün dışındaki bir programı çalıştıramaz: {}",
-            target.display()
-        ));
-    }
     Ok(())
 }
 

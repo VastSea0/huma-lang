@@ -69,8 +69,9 @@ eşlik kanıtlanana kadar deneysel kalır.
 cargo build --release --locked -p huma-cli
 ```
 
-`benchmarks/` bir Hüma paketidir; iş yükleri `huma.json` betikleriyle çalışır.
-Ölçüm, betiği başlatan paket yöneticisi sürecini de kapsar.
+`benchmarks/` bir Hüma paketidir; iş yükleri `huma.json` betikleriyle de
+doğrudan `huma run` ile de çalıştırılabilir. Betik üzerinden yapılan ölçüm,
+paket yöneticisi sürecini de kapsar.
 
 macOS:
 
