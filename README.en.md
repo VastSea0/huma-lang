@@ -89,7 +89,7 @@ buffer consonants, and voiceless-consonant assimilation. See the Turkish
 
 External capabilities are denied by default and granted individually, for
 example `--izin dosya-okuma` or `--izin ağ-istemci`. File writing, network
-servers, processes, FFI, databases, and GUI access are separate capabilities.
+servers, processes, FFI, and databases are separate capabilities.
 `--tüm-izinler` is only for trusted code and is not an operating-system sandbox.
 Native libraries use the out-of-process [HMI](docs/HMI.md) by default. The
 narrow in-process FFI is available only with the additional
@@ -100,9 +100,7 @@ narrow in-process FFI is available only with the additional
 Domain libraries, including AI, will become stable only after the core/runtime
 contracts are complete. GUI, networking, SQL, tensors, and other domains must
 live in separate capability-aware adapters and packages, not in the language
-core. The `huma-stdlib-gui` adapter provides a Dear ImGui native window managed
-by the CLI when the explicit `gui` capability is enabled. The previous website
-has been removed ahead of a ground-up redesign.
+core. The previous website has been removed ahead of a ground-up redesign.
 
 ## Documentation
 

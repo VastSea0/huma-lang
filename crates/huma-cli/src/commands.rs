@@ -16,17 +16,16 @@ const MAX_TEST_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_REPL_INPUT_BYTES: usize = 1024 * 1024;
 const MAX_TEST_FILES: usize = 10_000;
 
-/// Yorumlayıcıya standart kütüphaneleri, GUI'yi ve ağ görev bekleyicisini kurar.
+/// Yorumlayıcıya standart kütüphaneleri ve ağ görev bekleyicisini kurar.
 fn yorumlayiciyi_hazirla(interp: &mut Yorumlayici, trusted_in_process_ffi: bool) {
     huma_core::standart_kutuphaneleri_kaydet(
         &mut interp.global_degiskenler,
         trusted_in_process_ffi,
     );
-    huma_stdlib_gui::kayit_et(&mut interp.global_degiskenler);
     huma_stdlib_net::yorumlayiciyi_yapilandir(interp);
 }
 
-/// VM'e yorumlayıcıyla aynı standart kütüphaneleri kurar (GUI hariç).
+/// VM'e yorumlayıcıyla aynı standart kütüphaneleri kurar.
 fn vm_hazirla(program: huma_core::bytecode::Program, trusted_in_process_ffi: bool) -> VM {
     let mut vm = VM::new(program).with_task_host(huma_stdlib_net::vm_task_host());
     huma_core::standart_kutuphaneleri_kaydet(vm.global_degiskenler_mut(), trusted_in_process_ffi);
@@ -44,10 +43,6 @@ pub fn run_file(path: &str, trusted_in_process_ffi: bool) -> Result<()> {
     let mut interp = Yorumlayici::new();
     yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
     execute_source(&source, &mut interp)?;
-
-    if huma_stdlib_gui::gui_istegi_var_mi().map_err(anyhow::Error::msg)? {
-        huma_stdlib_gui::gui_calistir(interp).map_err(anyhow::Error::msg)?;
-    }
 
     Ok(())
 }

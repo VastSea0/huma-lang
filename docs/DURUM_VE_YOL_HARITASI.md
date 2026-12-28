@@ -30,7 +30,7 @@ Otomatik test ve kod kabul kapılarıyla korunan zemin:
 - Sürümlü, boyut sınırlı, SHA-256 bütünlük denetimli `.hbc` v4 kapsayıcısı
 - Kanonik modül kimliği, döngü algılama, başarısız yüklemede geri alma, açık
   dışa aktarımlar ve takma adlı canlı modül ad alanları
-- Varsayılan kapalı dosya, ağ, süreç, FFI, veritabanı ve GUI yetenekleri
+- Varsayılan kapalı dosya, ağ, süreç, FFI ve veritabanı yetenekleri
 - AI ve dosya/CSV/JSONL işlevlerinin çekirdekten fiziksel olarak ayrılmış,
   isteğe bağlı alan adaptörlerinde tutulması
 - Kararlı `Gc` tutamaçlı iki nesilli çevrim toplama, yazma bariyeri ve ayrı
@@ -70,10 +70,6 @@ hatasızdır” veya “işletim sistemi sandbox’ı vardır” anlamına gelme
   hedef yerelde 60'ar saniye çökmesiz koştu. `performance.yml`
   (`[self-hosted, huma-perf]` çalıştırıcısı gerektirir) hiç çalışmadı.
   `release.yml` son çalıştırmalarında (2026-03-30…2026-04-08) başarısız oldu.
-- Eski aynı-süreç GUI adaptörü (`huma-stdlib-gui`) hâlâ workspace üyesi ve
-  `huma-cli` bağımlılığıdır; bakımı bırakılmış `ttf-parser` zinciri bu yüzden
-  kök kilit dosyasında ve `cargo audit` uyarılarında görünür. Karantina
-  planlanmıştır, uygulanmamıştır.
 - Yetenek modeli en az ayrıcalığı sağlar ancak işletim sistemi yalıtımı değildir.
   HMI çocuk süreci kullanıcı haklarıyla çalışır. Yalnız açık güven bayrağıyla
   açılan süreç içi FFI'da yanlış ABI ev sahibi süreci çökertebilir.

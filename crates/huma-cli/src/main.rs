@@ -85,8 +85,6 @@ enum CapabilityArg {
     Ffi,
     #[value(name = "veritabanı", alias = "database")]
     Database,
-    #[value(name = "gui")]
-    Gui,
 }
 
 impl From<CapabilityArg> for huma_core::capability::Capability {
@@ -99,7 +97,6 @@ impl From<CapabilityArg> for huma_core::capability::Capability {
             CapabilityArg::Process => Self::Process,
             CapabilityArg::Ffi => Self::Ffi,
             CapabilityArg::Database => Self::Database,
-            CapabilityArg::Gui => Self::Gui,
         }
     }
 }

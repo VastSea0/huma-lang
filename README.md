@@ -124,7 +124,7 @@ Dış dünya yetenekleri varsayılan olarak kapalıdır:
 huma paket run veri
 ```
 
-Dosya yazma, ağ sunucusu, süreç, HMI/FFI, veritabanı ve GUI ayrı izinlerdir.
+Dosya yazma, ağ sunucusu, süreç, HMI/FFI ve veritabanı ayrı izinlerdir.
 `--tüm-izinler` yalnız güvenilen kod içindir ve işletim sistemi sandbox’ı
 sağlamaz. Kaynak/bytecode/çıktı boyutları ile uzun süren süreç ve testler
 sınırlandırılır.
@@ -142,9 +142,8 @@ katmanlarında yaşayacaktır.
 Çalışma alanındaki fiziksel sınırlar: `huma-syntax`, `huma-bytecode`,
 `huma-runtime`, `huma-vm`, `huma-compiler` ve `huma-hmi` zemin katmanlarıdır;
 `huma-stdlib-file`, `huma-stdlib-net`, `huma-stdlib-process`,
-`huma-stdlib-sqlite`, `huma-stdlib-native`, `huma-stdlib-ai` ve
-`huma-stdlib-gui` yalnız adaptördür. GUI adaptörü, `gui` yeteneği açıkken CLI
-tarafından yönetilen Dear ImGui tabanlı gerçek yerel pencere sağlar.
+`huma-stdlib-sqlite`, `huma-stdlib-native` ve `huma-stdlib-ai` yalnız
+adaptördür.
 `huma-core` geriye dönük uyumluluk şemsiyesidir; bu ayrımı ortadan kaldıran bir
 çekirdek bağımlılığı değildir.
 

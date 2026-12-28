@@ -109,8 +109,7 @@ pub mod builtin_files {
 /// Yorumlayıcı ve VM'in ortak standart kütüphane yerleşiklerini kaydeder:
 /// AI, dosya, native/HMI, ağ, süreç ve SQLite. Yetenek denetimleri her
 /// yerleşiğin içindedir; kayıt yeteneği açmaz. Süreç içi FFI yalnız
-/// `guvenilir_ffi` ile eklenir. GUI yorumlayıcının olay döngüsünü
-/// gerektirdiğinden burada değildir.
+/// `guvenilir_ffi` ile eklenir.
 pub fn standart_kutuphaneleri_kaydet(
     globals: &mut std::collections::HashMap<String, value::Deger>,
     guvenilir_ffi: bool,

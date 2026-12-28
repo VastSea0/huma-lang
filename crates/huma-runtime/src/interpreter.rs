@@ -5262,7 +5262,7 @@ impl Yorumlayici {
         self.fonksiyon_cagrisi_detayli(f, args, None, None)
     }
 
-    /// Uzun ömürlü ev sahibi döngülerinden (GUI, oyun döngüsü vb.) gelen tek
+    /// Uzun ömürlü ev sahibi döngülerinden (oyun döngüsü vb.) gelen tek
     /// bir geri çağrıyı bağımsız yürütme bütçesiyle çalıştırır.
     ///
     /// Normal program yürütmesinden kalan hata ve sayaçların sonraki kareyi

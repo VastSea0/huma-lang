@@ -306,7 +306,7 @@ alt kümedir.
 
 ## 13. Yetenek ve güvenlik modeli
 
-Dosya okuma/yazma, ağ istemcisi/sunucusu, süreç, FFI, veritabanı ve GUI
+Dosya okuma/yazma, ağ istemcisi/sunucusu, süreç, FFI ve veritabanı
 yetenekleri varsayılan olarak kapalıdır. Programlar `huma.json` içindeki bir
 betikle çalıştırılır ve betikte yalnız gereken yetenek açıkça verilir:
 

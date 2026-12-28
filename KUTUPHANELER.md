@@ -80,13 +80,10 @@ Yoğun katman, MSE tabanlı geri yayılım, Adam güncellemesi, gradyan kırpma 
 - `ag_istekleri`: HTTP istemci sarmalayıcıları
 - `huma_sunucu`: HTTP sunucu sarmalayıcıları
 - `huma_sqlite`: SQLite bağlantı/sorgu API’si
-- `gui`: eski aynı-süreç masaüstü prototipi. Bakımı bırakılmış transitive font
-  ayrıştırıcısı nedeniyle varsayılan workspace ve CLI'dan karantinadadır;
-  kararlı GUI yolu değildir.
 
 Bu modüller ilgili CLI yeteneği verilmeden dış kaynağa erişemez. Yetenek adları:
-`dosya-okuma`, `dosya-yazma`, `ağ-istemci`, `ağ-sunucu`, `süreç`, `ffi`,
-`veritabanı` ve gelecekteki GUI adaptörleri için `gui`. Bu model en az ayrıcalık denetimidir; işletim sistemi
+`dosya-okuma`, `dosya-yazma`, `ağ-istemci`, `ağ-sunucu`, `süreç`, `ffi` ve
+`veritabanı`. Bu model en az ayrıcalık denetimidir; işletim sistemi
 sandbox’ı değildir.
 
 Açılan yaşam döngülü kaynaklar açıkça kapatılmalıdır: SQLite bağlantıları

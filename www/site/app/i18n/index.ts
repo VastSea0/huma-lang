@@ -43,7 +43,7 @@ export const HOME = {
       },
       {
         name: 'Capability-based güvenlik',
-        body: 'Dosya okuma/yazma, ağ, süreç, FFI, GUI varsayılan olarak kapalıdır. ' +
+        body: 'Dosya okuma/yazma, ağ, süreç, FFI ve veritabanı varsayılan olarak kapalıdır. ' +
           'Her dış dünya erişimi --izin bayrağıyla açıkça verilir. --tüm-izinler yalnızca güvenilen kod içindir.',
       },
       {
@@ -114,7 +114,7 @@ export const HOME = {
       },
       {
         name: 'Capability-based security',
-        body: 'File I/O, networking, process spawning, FFI, and GUI are off by default. ' +
+        body: 'File I/O, networking, process spawning, FFI, and databases are off by default. ' +
           'Every external resource requires an explicit --izin (allow) flag. --tüm-izinler is for trusted code only.',
       },
       {

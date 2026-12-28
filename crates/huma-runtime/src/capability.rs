@@ -10,11 +10,10 @@ pub enum Capability {
     Process,
     Ffi,
     Database,
-    Gui,
 }
 
 impl Capability {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 7] = [
         Self::FileRead,
         Self::FileWrite,
         Self::NetworkClient,
@@ -22,7 +21,6 @@ impl Capability {
         Self::Process,
         Self::Ffi,
         Self::Database,
-        Self::Gui,
     ];
 
     pub fn turkce_adi(self) -> &'static str {
@@ -34,7 +32,6 @@ impl Capability {
             Self::Process => "süreç",
             Self::Ffi => "ffi",
             Self::Database => "veritabanı",
-            Self::Gui => "gui",
         }
     }
 }

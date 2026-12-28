@@ -188,7 +188,7 @@ function TrSections() {
       <div id="guvenlik" className={s.docSection}>
         <h2>11. Güvenlik modeli</h2>
         <div className={s.codeWrap}><CodeBlock filename="terminal" lines={CODE.guvenlik} /></div>
-        <p>Dosya okuma/yazma, ağ, süreç, FFI, veritabanı ve GUI yetenekleri varsayılan olarak kapalıdır. <code>--tüm-izinler</code> yalnızca güvenilen kod içindir.</p>
+        <p>Dosya okuma/yazma, ağ, süreç, FFI ve veritabanı yetenekleri varsayılan olarak kapalıdır. <code>--tüm-izinler</code> yalnızca güvenilen kod içindir.</p>
         <p>Native kütüphanelerin varsayılan yolu süreç dışı HMI&apos;dır. FFI yalnızca <code>f64()</code>, <code>f64(f64)</code> ve <code>f64(f64,f64)</code> imzalarını kabul eder.</p>
       </div>
 
@@ -294,7 +294,7 @@ function EnSections() {
       <div id="guvenlik" className={s.docSection}>
         <h2>11. Security model</h2>
         <div className={s.codeWrap}><CodeBlock filename="terminal" lines={CODE.guvenlik} /></div>
-        <p>File I/O, networking, process spawning, FFI, database, and GUI capabilities are off by default. <code>--tüm-izinler</code> is for trusted code only and does not provide OS sandboxing.</p>
+        <p>File I/O, networking, process spawning, FFI, and database capabilities are off by default. <code>--tüm-izinler</code> is for trusted code only and does not provide OS sandboxing.</p>
         <p>The default path for native libraries is the out-of-process HMI. In-process narrow FFI requires <code>--güvenilir-süreç-içi-ffi</code>. FFI only accepts <code>f64()</code>, <code>f64(f64)</code>, and <code>f64(f64,f64)</code> signatures.</p>
       </div>
 

@@ -126,7 +126,6 @@ const BUILTIN_PACKAGES: &[&str] = &[
     "ag_istekleri",
     "huma_sunucu",
     "huma_sqlite",
-    "gui",
 ];
 
 /// Paket adları ve dosya yollarında izin verilmeyen kalıplar
