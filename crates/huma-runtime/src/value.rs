@@ -2,6 +2,7 @@ use crate::ast::{Ifade, Komut};
 use crate::gc::Gc;
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 const MAX_JSON_ITEMS: usize = 1_000_000;
@@ -56,8 +57,7 @@ impl PartialEq for HostObject {
     }
 }
 
-#[allow(unpredictable_function_pointer_comparisons)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Deger {
     Sayi(f64),
     Metin(String),
@@ -67,7 +67,7 @@ pub enum Deger {
     Bos,
     Fonksiyon {
         parametreler: Vec<String>,
-        govde: Vec<Komut>,
+        govde: Rc<[Komut]>,
         /// Fonksiyonun tanımlandığı anda görünür olan sözcüksel kapsamlar.
         yakalanan_kapsamlar: Vec<HashMap<String, Deger>>,
         /// Ad alanlı modüllerde özel global bağların canlı ortam kimliği.
@@ -83,8 +83,8 @@ pub enum Deger {
     BaglamliDahiliFonksiyon(fn(&mut dyn BuiltinRuntime, Vec<Deger>) -> Deger),
     Sinif {
         ad: String,
-        metotlar: HashMap<String, (Vec<String>, Vec<Komut>)>,
-        alan_baslangic: Vec<(String, Ifade)>,
+        metotlar: HashMap<String, (Vec<String>, Rc<[Komut]>)>,
+        alan_baslangic: Rc<[(String, Ifade)]>,
         module_kimligi: Option<String>,
     },
     Nesne {
@@ -95,6 +95,78 @@ pub enum Deger {
     Sozluk(Gc<HashMap<String, Deger>>),
     Hata(String),
     Harici(HostObject),
+}
+
+impl PartialEq for Deger {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Sayi(a), Self::Sayi(b)) => a == b,
+            (Self::Metin(a), Self::Metin(b)) => a == b,
+            (Self::Bayt(a), Self::Bayt(b)) => a == b,
+            (Self::Liste(a), Self::Liste(b)) => a == b,
+            (Self::GorevId(a), Self::GorevId(b)) => a == b,
+            (Self::Bos, Self::Bos) => true,
+            (
+                Self::Fonksiyon {
+                    parametreler: p1,
+                    govde: g1,
+                    yakalanan_kapsamlar: y1,
+                    module_kimligi: m1,
+                },
+                Self::Fonksiyon {
+                    parametreler: p2,
+                    govde: g2,
+                    yakalanan_kapsamlar: y2,
+                    module_kimligi: m2,
+                },
+            ) => p1 == p2 && g1 == g2 && y1 == y2 && m1 == m2,
+            (
+                Self::BytecodeFonksiyon {
+                    ad: a1,
+                    function_index: i1,
+                    yakalanan_degiskenler: y1,
+                },
+                Self::BytecodeFonksiyon {
+                    ad: a2,
+                    function_index: i2,
+                    yakalanan_degiskenler: y2,
+                },
+            ) => a1 == a2 && i1 == i2 && y1 == y2,
+            // Ham fonksiyon işaretçisi karşılaştırması Rust'ta öngörülemez olabilir.
+            (Self::DahiliFonksiyon(_), Self::DahiliFonksiyon(_))
+            | (Self::BaglamliDahiliFonksiyon(_), Self::BaglamliDahiliFonksiyon(_)) => false,
+            (
+                Self::Sinif {
+                    ad: a1,
+                    metotlar: mt1,
+                    alan_baslangic: al1,
+                    module_kimligi: md1,
+                },
+                Self::Sinif {
+                    ad: a2,
+                    metotlar: mt2,
+                    alan_baslangic: al2,
+                    module_kimligi: md2,
+                },
+            ) => a1 == a2 && mt1 == mt2 && al1 == al2 && md1 == md2,
+            (
+                Self::Nesne {
+                    sinif_adi: s1,
+                    alanlar: a1,
+                    module_kimligi: m1,
+                },
+                Self::Nesne {
+                    sinif_adi: s2,
+                    alanlar: a2,
+                    module_kimligi: m2,
+                },
+            ) => s1 == s2 && a1 == a2 && m1 == m2,
+            (Self::Sozluk(a), Self::Sozluk(b)) => a == b,
+            (Self::Hata(a), Self::Hata(b)) => a == b,
+            (Self::Harici(a), Self::Harici(b)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 fn deger_yaz(

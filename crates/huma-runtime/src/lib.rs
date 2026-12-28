@@ -2,6 +2,7 @@
 //!
 //! Alan yerleşikleri 0.7 geçişinde ayrı adaptör paketlerine çıkarılacaktır.
 
+pub mod builtins;
 pub mod capability;
 pub mod gc;
 pub mod interpreter;
