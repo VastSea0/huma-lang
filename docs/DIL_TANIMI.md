@@ -163,7 +163,7 @@ yanlış ve tanımsız_değişken
 Eşitlik için ifadelerde `=` veya `==` kabul edilir. Atama, yalnızca cümle sonundaki `olsun` ile oluşur (geriye dönük uyumluluk istisnası için §3).
 
 Koşul doğruluğu tek bir çalışma zamanı kuralına sahiptir: `boş`, `0`, boş metin,
-boş bayt, boş liste, boş sözlük ve boş vektör yanlıştır. Diğer geçerli değerler
+boş bayt, boş liste ve boş sözlük yanlıştır. Diğer geçerli değerler
 doğrudur. Yorumlayıcı ve VM bu ortak kuralı kullanır.
 
 ## 7. Döngüler

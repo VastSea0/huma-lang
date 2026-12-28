@@ -213,8 +213,6 @@ fn trace_value(value: &Deger, visitor: &mut dyn FnMut(usize), depth: usize) {
         Deger::Nesne { alanlar, .. } | Deger::Sozluk(alanlar) => {
             visitor(Gc::as_ptr(alanlar) as usize)
         }
-        Deger::Vektor(items) => visitor(Gc::as_ptr(items) as usize),
-        Deger::Matris { veri, .. } => visitor(Gc::as_ptr(veri) as usize),
         Deger::Fonksiyon {
             yakalanan_kapsamlar,
             ..
@@ -264,14 +262,6 @@ impl HeapPayload for HashMap<String, Deger> {
             trace_value(value, visitor, 0);
         }
     }
-
-    fn clear_edges(&mut self) {
-        self.clear();
-    }
-}
-
-impl HeapPayload for Vec<f64> {
-    fn trace(&self, _visitor: &mut dyn FnMut(usize)) {}
 
     fn clear_edges(&mut self) {
         self.clear();

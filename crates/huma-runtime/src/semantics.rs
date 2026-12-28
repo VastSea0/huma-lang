@@ -25,13 +25,6 @@ pub fn dogru_mu(deger: &Deger) -> Result<bool, String> {
             .try_borrow()
             .map_err(|_| "Doğruluk denetiminde sözlük kullanımda".to_string())?
             .is_empty(),
-        Deger::Vektor(v) => !v
-            .try_borrow()
-            .map_err(|_| "Doğruluk denetiminde vektör kullanımda".to_string())?
-            .is_empty(),
-        Deger::Matris {
-            satirlar, sutunlar, ..
-        } => *satirlar != 0 && *sutunlar != 0,
         Deger::Bos => false,
         Deger::Hata(_) => false,
         _ => true,
@@ -55,8 +48,6 @@ fn tur_adi(deger: &Deger) -> &'static str {
         Deger::Nesne { .. } => "nesne",
         Deger::Sozluk(_) => "sözlük",
         Deger::Hata(_) => "hata",
-        Deger::Vektor(_) => "vektör",
-        Deger::Matris { .. } => "matris",
         Deger::Harici(_) => "haricî",
     }
 }
@@ -156,44 +147,6 @@ pub fn esit_mi(left: &Deger, right: &Deger) -> Result<bool, String> {
                 } else {
                     compare_maps(a, b, active, depth, 3)
                 }
-            }
-            (Deger::Vektor(a), Deger::Vektor(b)) => {
-                if Gc::ptr_eq(a, b) {
-                    return Ok(true);
-                }
-                let a = a
-                    .try_borrow()
-                    .map_err(|_| "Eşitlik denetiminde sol vektör kullanımda".to_string())?;
-                let b = b
-                    .try_borrow()
-                    .map_err(|_| "Eşitlik denetiminde sağ vektör kullanımda".to_string())?;
-                Ok(*a == *b)
-            }
-            (
-                Deger::Matris {
-                    satirlar: ar,
-                    sutunlar: ac,
-                    veri: a,
-                },
-                Deger::Matris {
-                    satirlar: br,
-                    sutunlar: bc,
-                    veri: b,
-                },
-            ) => {
-                if ar != br || ac != bc {
-                    return Ok(false);
-                }
-                if Gc::ptr_eq(a, b) {
-                    return Ok(true);
-                }
-                let a = a
-                    .try_borrow()
-                    .map_err(|_| "Eşitlik denetiminde sol matris kullanımda".to_string())?;
-                let b = b
-                    .try_borrow()
-                    .map_err(|_| "Eşitlik denetiminde sağ matris kullanımda".to_string())?;
-                Ok(*a == *b)
             }
             (Deger::Harici(a), Deger::Harici(b)) => Ok(a == b),
             (
@@ -400,13 +353,6 @@ pub fn koleksiyon_erisimi(koleksiyon: Deger, indeks: Deger) -> Result<Deger, Str
                 .map_err(|_| "Liste erişimi: hedef kullanımda".to_string())?;
             let indeks = sayisal_indeks(sayi, ogeler.len(), "Liste erişimi")?;
             Ok(ogeler[indeks].clone())
-        }
-        (Deger::Vektor(ogeler), Deger::Sayi(sayi)) => {
-            let ogeler = ogeler
-                .try_borrow()
-                .map_err(|_| "Vektör erişimi: hedef kullanımda".to_string())?;
-            let indeks = sayisal_indeks(sayi, ogeler.len(), "Vektör erişimi")?;
-            Ok(Deger::Sayi(ogeler[indeks]))
         }
         (Deger::Metin(metin), Deger::Sayi(sayi)) => {
             let indeks = sayisal_indeks(sayi, metin.chars().count(), "Metin erişimi")?;

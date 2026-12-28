@@ -825,10 +825,6 @@ impl VM {
                 .try_borrow()
                 .map(|borrowed| borrowed.len())
                 .map_err(|_| "Sözlük uzunluğu alınırken sözlük kullanımda".to_string()),
-            Deger::Vektor(items) => items
-                .try_borrow()
-                .map(|borrowed| borrowed.len())
-                .map_err(|_| "Vektör uzunluğu alınırken vektör kullanımda".to_string()),
             other => Err(format!("{other} değerinin uzunluğu alınamaz")),
         }
     }

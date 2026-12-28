@@ -244,32 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn metrikler_uyumsuz_ve_gecersiz_veriyi_reddeder() {
-        assert!(eval_hatasi("f1_skoru([1], [1, 0])").contains("uzunlukları eşit"));
-        assert!(eval_hatasi("f1_skoru([], [])").contains("boş veri"));
-        assert!(eval_hatasi("f1_skoru([1.1], [1])").contains("0 ile 1"));
-        assert!(eval_hatasi("karisiklik_matrisi([0.5], [0], 2)").contains("tamsayı"));
-    }
-
-    #[test]
-    fn adam_durumu_alias_hatasinda_kismi_guncellenmez() {
-        let output = eval(
-            r#"
-                ağırlıklar = vektor_olustur(1, 1) olsun
-                gradyan = vektor_olustur(1, 1) olsun
-                durum = adam_vektor_durum_olustur(1) olsun
-                değer_ata(durum, "m", ağırlıklar) olsun
-                dene {
-                    adam_vektor_guncelle(ağırlıklar, gradyan, durum, 0.1) olsun
-                } yakala hata { }
-                vektor_al(ağırlıklar, 0)'ı yazdır
-                değer_al(durum, "adim")'ı yazdır
-            "#,
-        );
-        assert_eq!(output, "1\n0\n");
-    }
-
-    #[test]
     fn csv_alintili_alanlari_kayipsiz_yazar_ve_okur() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -450,31 +424,6 @@ mod tests {
             "#
         )
         .contains("temsil edilemez"));
-    }
-
-    #[test]
-    fn ai_boyutlari_guvenli_sinirlarla_dogrulanir() {
-        assert!(eval_hatasi("vektor_olustur(-1, 0)").contains("boyut"));
-        assert!(eval_hatasi("matris_olustur(10000000, 2)").contains("güvenlik sınırını"));
-        assert!(eval_hatasi("adam_durum_olustur(10000000, 2)").contains("güvenlik sınırını"));
-    }
-
-    #[test]
-    fn ai_indeksleri_sessizce_yutulmaz() {
-        assert!(
-            eval_hatasi("v = vektor_olustur(2, 0) olsun\nvektor_al(v, 2)")
-                .contains("sınır dışında")
-        );
-        assert!(
-            eval_hatasi("m = matris_olustur(2, 2) olsun\nmatris_ata(m, 0, 2, 1)")
-                .contains("sınır dışında")
-        );
-        assert!(eval_hatasi(
-            "m = matris_olustur(2, 2) olsun\n\
-                 k = vektor_olustur(1, 0) olsun\n\
-                 matris_satir_ata(m, 0, k)"
-        )
-        .contains("vektör uzunluğu"));
     }
 
     #[test]

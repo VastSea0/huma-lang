@@ -165,51 +165,6 @@ fn to_hmi(
             active.remove(&identity);
             result
         }
-        Deger::Vektor(values) => values
-            .try_borrow()
-            .map_err(|_| "Vektör HMI dönüşümü sırasında kullanımda".to_string())?
-            .iter()
-            .map(|value| {
-                count_item(items)?;
-                Ok(HmiValue::Number(*value))
-            })
-            .collect::<Result<Vec<_>, String>>()
-            .map(HmiValue::List),
-        Deger::Matris {
-            satirlar,
-            sutunlar,
-            veri,
-        } => {
-            let borrowed = veri
-                .try_borrow()
-                .map_err(|_| "Matris HMI dönüşümü sırasında kullanımda".to_string())?;
-            let expected = satirlar
-                .checked_mul(*sutunlar)
-                .ok_or_else(|| "Matris boyutu taştı".to_string())?;
-            if borrowed.len() != expected {
-                return Err("Matris veri boyutu geçersiz".to_string());
-            }
-            let mut rows = Vec::with_capacity(*satirlar);
-            if *sutunlar == 0 {
-                for _ in 0..*satirlar {
-                    count_item(items)?;
-                    rows.push(HmiValue::List(Vec::new()));
-                }
-                return Ok(HmiValue::List(rows));
-            }
-            for row in borrowed.chunks(*sutunlar) {
-                count_item(items)?;
-                let values = row
-                    .iter()
-                    .map(|value| {
-                        count_item(items)?;
-                        Ok(HmiValue::Number(*value))
-                    })
-                    .collect::<Result<Vec<_>, String>>()?;
-                rows.push(HmiValue::List(values));
-            }
-            Ok(HmiValue::List(rows))
-        }
         Deger::GorevId(_)
         | Deger::Fonksiyon { .. }
         | Deger::BytecodeFonksiyon { .. }

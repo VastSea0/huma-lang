@@ -94,14 +94,6 @@ pub enum Deger {
     },
     Sozluk(Gc<HashMap<String, Deger>>),
     Hata(String),
-    /// Bitişik f64 vektörü — boxing olmadan ML hesaplamaları için
-    Vektor(Gc<Vec<f64>>),
-    /// 2D matris — satır-önce (row-major) düzende saklanan f64 dizisi
-    Matris {
-        satirlar: usize,
-        sutunlar: usize,
-        veri: Gc<Vec<f64>>,
-    },
     Harici(HostObject),
 }
 
@@ -177,55 +169,6 @@ fn deger_yaz(
             Ok(())
         }
         Deger::Hata(e) => write!(f, "Hata: {}", e),
-        Deger::Vektor(v) => {
-            let b = match v.try_borrow() {
-                Ok(borrowed) => borrowed,
-                Err(_) => return write!(f, "<vektör kullanımda>"),
-            };
-            let mut s = String::from("vektor[");
-            for (i, x) in b.iter().enumerate() {
-                if i > 0 {
-                    s.push_str(", ");
-                }
-                s.push_str(&format!("{x:.6}"));
-            }
-            s.push(']');
-            write!(f, "{}", s)
-        }
-        Deger::Matris {
-            satirlar,
-            sutunlar,
-            veri,
-        } => {
-            write!(f, "matris[{}×{}]", satirlar, sutunlar)?;
-            let expected = match satirlar.checked_mul(*sutunlar) {
-                Some(expected) => expected,
-                None => return write!(f, " <bozuk boyut>"),
-            };
-            let b = match veri.try_borrow() {
-                Ok(borrowed) => borrowed,
-                Err(_) => return write!(f, " <veri kullanımda>"),
-            };
-            if b.len() != expected {
-                return write!(
-                    f,
-                    " <bozuk veri: {} eleman bekleniyordu, {} bulundu>",
-                    expected,
-                    b.len()
-                );
-            }
-            for i in 0..*satirlar {
-                write!(f, "\n  [")?;
-                for j in 0..*sutunlar {
-                    if j > 0 {
-                        write!(f, ", ")?;
-                    }
-                    write!(f, "{:.4}", b[i * sutunlar + j])?;
-                }
-                write!(f, "]")?;
-            }
-            Ok(())
-        }
         Deger::Harici(value) => write!(f, "{}", value.display()),
         Deger::Fonksiyon { .. } | Deger::BytecodeFonksiyon { .. } => {
             write!(f, "<fonksiyon>")
@@ -397,39 +340,6 @@ impl Deger {
                     })();
                     active.remove(&identity);
                     result
-                }
-                Deger::Vektor(items) => {
-                    let borrowed = items
-                        .try_borrow()
-                        .map_err(|_| "Vektör JSON dönüşümü sırasında kullanımda".to_string())?;
-                    budget.items(borrowed.len())?;
-                    borrowed
-                        .iter()
-                        .map(|item| number(*item))
-                        .collect::<Result<Vec<_>, _>>()
-                        .map(serde_json::Value::Array)
-                }
-                Deger::Matris {
-                    satirlar,
-                    sutunlar,
-                    veri,
-                } => {
-                    let borrowed = veri
-                        .try_borrow()
-                        .map_err(|_| "Matris JSON dönüşümü sırasında kullanımda".to_string())?;
-                    if borrowed.len() != satirlar.saturating_mul(*sutunlar) {
-                        return Err("Matris veri uzunluğu boyutlarıyla uyuşmuyor".to_string());
-                    }
-                    budget.items(borrowed.len().saturating_add(*satirlar))?;
-                    let mut rows = Vec::with_capacity(*satirlar);
-                    for row in 0..*satirlar {
-                        let mut cols = Vec::with_capacity(*sutunlar);
-                        for col in 0..*sutunlar {
-                            cols.push(number(borrowed[row * sutunlar + col])?);
-                        }
-                        rows.push(serde_json::Value::Array(cols));
-                    }
-                    Ok(serde_json::Value::Array(rows))
                 }
                 Deger::GorevId(_)
                 | Deger::Fonksiyon { .. }

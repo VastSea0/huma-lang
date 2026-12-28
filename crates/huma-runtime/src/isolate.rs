@@ -358,36 +358,6 @@ fn from_runtime(
             active.remove(&identity);
             result.map(IsolateValue::Map)
         }
-        Deger::Vektor(values) => values
-            .try_borrow()
-            .map_err(|_| "Vektör kullanımda".to_string())?
-            .iter()
-            .map(|value| Ok(IsolateValue::Number(*value)))
-            .collect::<Result<Vec<_>, String>>()
-            .map(IsolateValue::List),
-        Deger::Matris {
-            satirlar,
-            sutunlar,
-            veri,
-        } => {
-            let values = veri
-                .try_borrow()
-                .map_err(|_| "Matris kullanımda".to_string())?;
-            if values.len() != satirlar.saturating_mul(*sutunlar) {
-                return Err("Matris boyutu bozuk".to_string());
-            }
-            let rows = values
-                .chunks(*sutunlar)
-                .map(|row| {
-                    IsolateValue::List(
-                        row.iter()
-                            .map(|value| IsolateValue::Number(*value))
-                            .collect(),
-                    )
-                })
-                .collect();
-            Ok(IsolateValue::List(rows))
-        }
         Deger::GorevId(_)
         | Deger::Fonksiyon { .. }
         | Deger::BytecodeFonksiyon { .. }
