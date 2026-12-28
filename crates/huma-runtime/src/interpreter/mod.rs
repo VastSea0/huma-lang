@@ -2,8 +2,7 @@ use crate::ast::{Ifade, Komut};
 use crate::builtin_files;
 pub use crate::builtins::varsayilan_global_degiskenler;
 use crate::builtins::{
-    get_keyed_value, indeks_dogrula, insert_keyed_value, read_utf8_file_limited,
-    INTERPRETER_MAX_CALL_DEPTH,
+    get_keyed_value, insert_keyed_value, read_utf8_file_limited, INTERPRETER_MAX_CALL_DEPTH,
 };
 use crate::error::{HumaError, HumaResult, RuntimeDiagnostic, SourceSpan, StackFrame};
 use crate::gc::{Gc, HeapSweepGuard};
@@ -739,87 +738,26 @@ impl Yorumlayici {
             Komut::ListeEkle { liste, deger } => {
                 let deger_val = self.ifade_hesapla(deger);
                 let liste_val = self.ifade_hesapla(liste);
-                let Deger::Liste(list) = liste_val else {
-                    if self.runtime_errors.is_empty() {
-                        self.runtime_error_ekle("Liste ekleme hedefi liste olmalıdır".to_string());
-                    }
-                    return;
-                };
-                let additions = if let Deger::Liste(values) = &deger_val {
-                    match values.try_borrow() {
-                        Ok(values) => values.clone(),
-                        Err(_) => {
-                            self.runtime_error_ekle("Eklenecek liste kullanımda".to_string());
-                            return;
-                        }
-                    }
-                } else {
-                    vec![deger_val]
-                };
-                let mut list = match list.try_borrow_mut() {
-                    Ok(list) => list,
-                    Err(_) => {
-                        self.runtime_error_ekle("Hedef liste kullanımda".to_string());
-                        return;
-                    }
-                };
-                let Some(next_length) = list.len().checked_add(additions.len()) else {
-                    self.runtime_error_ekle("Liste uzunluğu taştı".to_string());
-                    return;
-                };
-                if next_length > self.limits.max_collection_items {
-                    self.runtime_error_ekle(format!(
-                        "Liste eleman sınırı aşıldı: {} > {}",
-                        next_length, self.limits.max_collection_items
-                    ));
+                if !self.runtime_errors.is_empty() {
                     return;
                 }
-                list.extend(additions);
+                if let Err(error) = crate::semantics::liste_ekle(
+                    liste_val,
+                    deger_val,
+                    self.limits.max_collection_items,
+                ) {
+                    self.runtime_error_ekle(error);
+                }
             }
             Komut::ListeCikar { liste, indeks } => {
                 let idx_val = self.ifade_hesapla(indeks);
                 let liste_val = self.ifade_hesapla(liste);
-
-                // Eğer indeks bir listeyse (özellikle [i] syntax'ında), ilk elemanı al
-                let final_idx = if let Deger::Liste(index_list) = &idx_val {
-                    let index_list = match index_list.try_borrow() {
-                        Ok(index_list) => index_list,
-                        Err(_) => {
-                            self.runtime_error_ekle("İndeks listesi kullanımda".to_string());
-                            return;
-                        }
-                    };
-                    if index_list.len() != 1 {
-                        self.runtime_error_ekle(
-                            "Liste çıkarma indeks sarmalayıcısı tek elemanlı olmalıdır".to_string(),
-                        );
-                        return;
-                    }
-                    index_list[0].clone()
-                } else {
-                    idx_val
-                };
-                let (Deger::Liste(list), Deger::Sayi(index)) = (liste_val, final_idx) else {
-                    self.runtime_error_ekle(
-                        "Liste çıkarma hedefi liste, indeks ise sayı olmalıdır".to_string(),
-                    );
+                if !self.runtime_errors.is_empty() {
                     return;
-                };
-                let mut list = match list.try_borrow_mut() {
-                    Ok(list) => list,
-                    Err(_) => {
-                        self.runtime_error_ekle("Hedef liste kullanımda".to_string());
-                        return;
-                    }
-                };
-                let index = match indeks_dogrula(index, list.len(), "Liste çıkarma") {
-                    Ok(index) => index,
-                    Err(error) => {
-                        self.runtime_error_ekle(error);
-                        return;
-                    }
-                };
-                list.remove(index);
+                }
+                if let Err(error) = crate::semantics::liste_cikar(liste_val, idx_val) {
+                    self.runtime_error_ekle(error);
+                }
             }
             Komut::DeneKomutu {
                 dene_govde,
@@ -925,6 +863,50 @@ impl Yorumlayici {
                     );
                 }
             }
+            Komut::HerIcinDongusu {
+                degisken,
+                kaynak,
+                govde,
+            } => {
+                let kaynak_val = self.ifade_hesapla(kaynak);
+                if !self.runtime_errors.is_empty() {
+                    return;
+                }
+                let ogeler = match crate::semantics::yinelenebilir_ogeler(kaynak_val) {
+                    Ok(ogeler) => ogeler,
+                    Err(error) => {
+                        self.runtime_error_ekle(error);
+                        return;
+                    }
+                };
+                self.dongu_derinligi += 1;
+                for oge in ogeler {
+                    if !self.adim_tuket() {
+                        break;
+                    }
+                    self.degisken_tanimla(degisken.clone(), oge);
+                    for k in govde {
+                        self.komut_calistir(k);
+                        if self.donus_degeri.is_some()
+                            || self.dongu_kontrolu.is_some()
+                            || !self.runtime_errors.is_empty()
+                        {
+                            break;
+                        }
+                    }
+                    if self.donus_degeri.is_some() {
+                        break;
+                    }
+                    match self.dongu_kontrolu.take() {
+                        Some(DonguKontrolu::Kir) => break,
+                        Some(DonguKontrolu::Devam) | None => {}
+                    }
+                    if !self.runtime_errors.is_empty() {
+                        break;
+                    }
+                }
+                self.dongu_derinligi = self.dongu_derinligi.saturating_sub(1);
+            }
             Komut::Devam => {
                 if self.dongu_derinligi == 0 {
                     self.runtime_error_ekle(
@@ -1014,58 +996,16 @@ impl Yorumlayici {
                         Ifade::ListeErisim { liste, indeks } => {
                             let l_val = self.ifade_hesapla(liste);
                             let i_val = self.ifade_hesapla(indeks);
-                            match (l_val, i_val) {
-                                (Deger::Liste(l), Deger::Sayi(i))
-                                    if i >= 0.0 && i.fract() == 0.0 =>
-                                {
-                                    let mut values = match l.try_borrow_mut() {
-                                        Ok(values) => values,
-                                        Err(_) => {
-                                            self.runtime_error_ekle(
-                                                "Liste ataması hedefi kullanımda".to_string(),
-                                            );
-                                            return;
-                                        }
-                                    };
-                                    let index =
-                                        match indeks_dogrula(i, values.len(), "Liste ataması") {
-                                            Ok(index) => index,
-                                            Err(error) => {
-                                                self.runtime_error_ekle(error);
-                                                return;
-                                            }
-                                        };
-                                    values[index] = d.clone();
-                                }
-                                (Deger::Sozluk(m), Deger::Metin(key)) => {
-                                    if let Err(error) = insert_keyed_value(
-                                        &m,
-                                        key,
-                                        d.clone(),
-                                        self.limits.max_collection_items,
-                                        "Sözlük ataması",
-                                    ) {
-                                        self.runtime_error_ekle(error);
-                                    }
-                                }
-                                (Deger::Nesne { alanlar, .. }, Deger::Metin(key)) => {
-                                    if let Err(error) = insert_keyed_value(
-                                        &alanlar,
-                                        key,
-                                        d.clone(),
-                                        self.limits.max_collection_items,
-                                        "Nesne ataması",
-                                    ) {
-                                        self.runtime_error_ekle(error);
-                                    }
-                                }
-                                (container, index) if self.runtime_errors.is_empty() => {
-                                    self.runtime_error_ekle(format!(
-                                        "{} değerine {} indeksiyle atama yapılamaz",
-                                        container, index
-                                    ));
-                                }
-                                _ => {}
+                            if !self.runtime_errors.is_empty() {
+                                return;
+                            }
+                            if let Err(error) = crate::semantics::koleksiyon_atama(
+                                l_val,
+                                i_val,
+                                d,
+                                self.limits.max_collection_items,
+                            ) {
+                                self.runtime_error_ekle(error);
                             }
                         }
                         _ => self.runtime_error_ekle("Geçersiz atama hedefi".to_string()),

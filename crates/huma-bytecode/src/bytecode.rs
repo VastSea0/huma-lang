@@ -56,6 +56,22 @@ pub enum OpCode {
         function_index: usize,
     },
     MakeClosure(usize),
+    IndexStore,
+    ListAppend,
+    ListRemove,
+    IterItems,
+    DefineClass {
+        name: Rc<str>,
+        methods: Vec<(Rc<str>, usize)>,
+        initializer_index: Option<usize>,
+    },
+    LoadSelf,
+    FieldGet(Rc<str>),
+    FieldStore(Rc<str>),
+    CallMethod {
+        name: Rc<str>,
+        arg_len: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,8 +101,10 @@ fn serialization_error(message: impl Into<String>) -> HumaError {
 
 fn stack_effect(opcode: &OpCode) -> HumaResult<(usize, usize)> {
     let effect = match opcode {
-        OpCode::PushConstant(_) | OpCode::LoadVar(_) | OpCode::Bos => (0, 1),
+        OpCode::PushConstant(_) | OpCode::LoadVar(_) | OpCode::Bos | OpCode::LoadSelf => (0, 1),
         OpCode::StoreVar(_) | OpCode::DefineVar(_) | OpCode::Print | OpCode::Pop => (1, 0),
+        OpCode::ListAppend | OpCode::ListRemove | OpCode::FieldStore(_) => (2, 0),
+        OpCode::IndexStore => (3, 0),
         OpCode::Add
         | OpCode::Sub
         | OpCode::Mul
@@ -101,14 +119,21 @@ fn stack_effect(opcode: &OpCode) -> HumaResult<(usize, usize)> {
         | OpCode::And
         | OpCode::Or
         | OpCode::ListAccess => (2, 1),
-        OpCode::Not | OpCode::Length | OpCode::Await => (1, 1),
+        OpCode::Not | OpCode::Length | OpCode::Await | OpCode::IterItems | OpCode::FieldGet(_) => {
+            (1, 1)
+        }
         OpCode::Jump(_)
         | OpCode::TryBlockStart(_)
         | OpCode::TryBlockEnd
-        | OpCode::DefineFunction { .. } => (0, 0),
+        | OpCode::DefineFunction { .. }
+        | OpCode::DefineClass { .. } => (0, 0),
         OpCode::MakeClosure(_) => (0, 1),
         OpCode::JumpIfFalse(_) => (1, 0),
-        OpCode::Call(argument_count) => (
+        OpCode::Call(argument_count)
+        | OpCode::CallMethod {
+            arg_len: argument_count,
+            ..
+        } => (
             argument_count
                 .checked_add(1)
                 .ok_or_else(|| serialization_error("Bytecode çağrı yığın etkisi taştı"))?,
@@ -297,6 +322,10 @@ fn validate_instructions(
                 )));
             }
             OpCode::Call(argument_count)
+            | OpCode::CallMethod {
+                arg_len: argument_count,
+                ..
+            }
             | OpCode::CallFFI {
                 arg_len: argument_count,
                 ..
@@ -304,6 +333,54 @@ fn validate_instructions(
                 return Err(serialization_error(format!(
                     "{context} komutu {index} argüman sınırını aşıyor: {argument_count}"
                 )));
+            }
+            OpCode::CallMethod { name, .. } if name.is_empty() || name.len() > MAX_SYMBOL_BYTES => {
+                return Err(serialization_error(format!(
+                    "{context} komutu {index} geçersiz metot adı içeriyor"
+                )));
+            }
+            OpCode::FieldGet(name) | OpCode::FieldStore(name)
+                if name.is_empty() || name.len() > MAX_SYMBOL_BYTES =>
+            {
+                return Err(serialization_error(format!(
+                    "{context} komutu {index} geçersiz alan adı içeriyor"
+                )));
+            }
+            OpCode::DefineClass {
+                name,
+                methods,
+                initializer_index,
+            } => {
+                if name.is_empty() || name.len() > MAX_SYMBOL_BYTES {
+                    return Err(serialization_error(format!(
+                        "{context} komutu {index} geçersiz sınıf adı içeriyor"
+                    )));
+                }
+                let mut seen = std::collections::HashSet::with_capacity(methods.len());
+                for (method_name, method_index) in methods {
+                    if method_name.is_empty() || method_name.len() > MAX_SYMBOL_BYTES {
+                        return Err(serialization_error(format!(
+                            "{context} komutu {index} geçersiz metot adı içeriyor"
+                        )));
+                    }
+                    if !seen.insert(method_name.as_ref()) {
+                        return Err(serialization_error(format!(
+                            "{context} komutu {index} yinelenen metot içeriyor: {method_name}"
+                        )));
+                    }
+                    if *method_index >= function_count {
+                        return Err(serialization_error(format!(
+                            "{context} komutu {index} geçersiz metot fonksiyon indeksi kullanıyor: {method_index}"
+                        )));
+                    }
+                }
+                if let Some(init_index) = initializer_index {
+                    if *init_index >= function_count {
+                        return Err(serialization_error(format!(
+                            "{context} komutu {index} geçersiz sınıf başlatıcı indeksi kullanıyor: {init_index}"
+                        )));
+                    }
+                }
             }
             OpCode::DefineFunction {
                 name,

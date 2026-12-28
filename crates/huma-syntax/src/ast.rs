@@ -108,11 +108,17 @@ pub enum Komut {
         ozellik: String,
         deger: Ifade,
     },
-    /// Aralik döngüsü: i = 0'dan 10'a kadar { ... }
+    /// Aralık döngüsü: i = 0'dan 10'a kadar { ... }
     AralikDongusu {
         degisken: String,
         baslangic: Ifade,
         bitis: Ifade,
+        govde: Vec<Komut>,
+    },
+    /// Yineleme döngüsü: her öğe kaynak için { ... }
+    HerIcinDongusu {
+        degisken: String,
+        kaynak: Ifade,
         govde: Vec<Komut>,
     },
     /// İçinde bulunulan döngünün sonraki adımına geç.

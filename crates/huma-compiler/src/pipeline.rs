@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const BYTECODE_MAGIC: &[u8; 8] = b"HUMA-HBC";
-pub const BYTECODE_FORMAT_VERSION: u16 = 4;
+pub const BYTECODE_FORMAT_VERSION: u16 = 5;
 pub const MAX_BYTECODE_PAYLOAD_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);

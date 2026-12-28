@@ -87,6 +87,12 @@ pub enum Deger {
         alan_baslangic: Rc<[(String, Ifade)]>,
         module_kimligi: Option<String>,
     },
+    /// VM içinde yürütülen, düz bytecode fonksiyon tablosuna bağlı sınıf.
+    BytecodeSinif {
+        ad: String,
+        metotlar: HashMap<String, usize>,
+        baslatici_index: Option<usize>,
+    },
     Nesne {
         sinif_adi: String,
         alanlar: Gc<HashMap<String, Deger>>,
@@ -149,6 +155,18 @@ impl PartialEq for Deger {
                     module_kimligi: md2,
                 },
             ) => a1 == a2 && mt1 == mt2 && al1 == al2 && md1 == md2,
+            (
+                Self::BytecodeSinif {
+                    ad: a1,
+                    metotlar: mt1,
+                    baslatici_index: b1,
+                },
+                Self::BytecodeSinif {
+                    ad: a2,
+                    metotlar: mt2,
+                    baslatici_index: b2,
+                },
+            ) => a1 == a2 && mt1 == mt2 && b1 == b2,
             (
                 Self::Nesne {
                     sinif_adi: s1,
@@ -418,7 +436,8 @@ impl Deger {
                 | Deger::BytecodeFonksiyon { .. }
                 | Deger::DahiliFonksiyon(_)
                 | Deger::BaglamliDahiliFonksiyon(_)
-                | Deger::Sinif { .. } => {
+                | Deger::Sinif { .. }
+                | Deger::BytecodeSinif { .. } => {
                     Err("Bu çalışma zamanı değeri JSON ile temsil edilemez".to_string())
                 }
                 Deger::Hata(message) => Err(format!("Hata değeri JSON'a yazılamaz: {message}")),

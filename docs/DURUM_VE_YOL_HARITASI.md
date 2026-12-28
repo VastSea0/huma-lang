@@ -27,7 +27,7 @@ Otomatik test ve kod kabul kapılarıyla korunan zemin:
   desteklemediği yapıları kullanan programlar gerekçeyle işaretlenir
 - AST’ye geri dönmeyen bytecode fonksiyonları, bağımsız VM frame/closure
   yığınları ve kontrol akışı/yığın doğrulaması
-- Sürümlü, boyut sınırlı, SHA-256 bütünlük denetimli `.hbc` v4 kapsayıcısı
+- Sürümlü, boyut sınırlı, SHA-256 bütünlük denetimli `.hbc` v5 kapsayıcısı
 - Kanonik modül kimliği, döngü algılama, başarısız yüklemede geri alma, açık
   dışa aktarımlar ve takma adlı canlı modül ad alanları
 - Varsayılan kapalı dosya, ağ, süreç, FFI ve veritabanı yetenekleri

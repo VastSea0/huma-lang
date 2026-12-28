@@ -364,6 +364,7 @@ fn from_runtime(
         | Deger::DahiliFonksiyon(_)
         | Deger::BaglamliDahiliFonksiyon(_)
         | Deger::Sinif { .. }
+        | Deger::BytecodeSinif { .. }
         | Deger::Nesne { .. }
         | Deger::Hata(_)
         | Deger::Harici(_) => {

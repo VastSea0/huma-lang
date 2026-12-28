@@ -459,6 +459,267 @@ impl VM {
                     yakalanan_degiskenler: self.locals.clone(),
                 });
             }
+            OpCode::IndexStore => {
+                let Some(value) = self.pop_value("indeks ataması") else {
+                    return;
+                };
+                let Some(index) = self.pop_value("indeks ataması") else {
+                    return;
+                };
+                let Some(container) = self.pop_value("indeks ataması") else {
+                    return;
+                };
+                if let Err(error) = crate::semantics::koleksiyon_atama(
+                    container,
+                    index,
+                    value,
+                    self.limits.max_collection_items,
+                ) {
+                    self.hata_firlat(error);
+                }
+            }
+            OpCode::ListAppend => {
+                let Some(list) = self.pop_value("liste ekleme") else {
+                    return;
+                };
+                let Some(value) = self.pop_value("liste ekleme") else {
+                    return;
+                };
+                if let Err(error) =
+                    crate::semantics::liste_ekle(list, value, self.limits.max_collection_items)
+                {
+                    self.hata_firlat(error);
+                }
+            }
+            OpCode::ListRemove => {
+                let Some(list) = self.pop_value("liste çıkarma") else {
+                    return;
+                };
+                let Some(index) = self.pop_value("liste çıkarma") else {
+                    return;
+                };
+                if let Err(error) = crate::semantics::liste_cikar(list, index) {
+                    self.hata_firlat(error);
+                }
+            }
+            OpCode::IterItems => {
+                let Some(source) = self.pop_value("yineleme") else {
+                    return;
+                };
+                match crate::semantics::yinelenebilir_ogeler(source) {
+                    Ok(items) => self
+                        .stack
+                        .push(Deger::Liste(Gc::from_cell(RefCell::new(items)))),
+                    Err(error) => self.hata_firlat(error),
+                }
+            }
+            OpCode::DefineClass {
+                name,
+                methods,
+                initializer_index,
+            } => {
+                let metotlar = methods
+                    .into_iter()
+                    .map(|(method_name, index)| (method_name.to_string(), index))
+                    .collect();
+                let class = Deger::BytecodeSinif {
+                    ad: name.to_string(),
+                    metotlar,
+                    baslatici_index: initializer_index,
+                };
+                self.degisken_tanimla(name.to_string(), class);
+            }
+            OpCode::LoadSelf => match self.locals.get("kendisi").cloned() {
+                Some(value) => self.stack.push(value),
+                None => self
+                    .hata_firlat("kendisi yalnızca sınıf metotlarında kullanılabilir".to_string()),
+            },
+            OpCode::FieldGet(name) => {
+                let Some(target) = self.pop_value("özellik erişimi") else {
+                    return;
+                };
+                match target {
+                    Deger::Nesne { alanlar, .. } => match alanlar.try_borrow() {
+                        Ok(alanlar) => match alanlar.get(name.as_ref()).cloned() {
+                            Some(value) => self.stack.push(value),
+                            None => self.hata_firlat(format!("Nesne özelliği bulunamadı: {name}")),
+                        },
+                        Err(_) => {
+                            self.hata_firlat("Nesne özelliği erişimi: hedef kullanımda".to_string())
+                        }
+                    },
+                    Deger::Sozluk(map) => match map.try_borrow() {
+                        Ok(map) => {
+                            let value = map.get(name.as_ref()).cloned().unwrap_or(Deger::Bos);
+                            self.stack.push(value);
+                        }
+                        Err(_) => self
+                            .hata_firlat("Sözlük özelliği erişimi: hedef kullanımda".to_string()),
+                    },
+                    _ => self.hata_firlat(format!("Nesne özelliğine erişilemez: {name}")),
+                }
+            }
+            OpCode::FieldStore(name) => {
+                let Some(target) = self.pop_value("nesne alan ataması") else {
+                    return;
+                };
+                let Some(value) = self.pop_value("nesne alan ataması") else {
+                    return;
+                };
+                match target {
+                    Deger::Nesne { alanlar, .. } => {
+                        let mut fields = match alanlar.try_borrow_mut() {
+                            Ok(fields) => fields,
+                            Err(_) => {
+                                self.hata_firlat(
+                                    "Nesne alan ataması: hedef kullanımda".to_string(),
+                                );
+                                return;
+                            }
+                        };
+                        if !fields.contains_key(name.as_ref())
+                            && fields.len() >= self.limits.max_collection_items
+                        {
+                            self.hata_firlat(format!(
+                                "Nesne alan ataması: öğe sınırı aşıldı: {}",
+                                self.limits.max_collection_items
+                            ));
+                            return;
+                        }
+                        fields.insert(name.to_string(), value);
+                    }
+                    _ => self.hata_firlat("Alan atamasının hedefi bir nesne olmalıdır".to_string()),
+                }
+            }
+            OpCode::CallMethod { name, arg_len } => {
+                let Some(args) = self.pop_values(arg_len, "metot çağrısı") else {
+                    return;
+                };
+                let Some(receiver) = self.pop_value("metot çağrısı") else {
+                    return;
+                };
+                self.metot_cagrisi_calistir(receiver, name.as_ref(), args);
+            }
+        }
+    }
+
+    fn metot_cagrisi_calistir(&mut self, receiver: Deger, name: &str, args: Vec<Deger>) {
+        match receiver {
+            Deger::Nesne {
+                ref sinif_adi,
+                ref alanlar,
+                ..
+            } => {
+                let class_value = self
+                    .locals
+                    .get(sinif_adi)
+                    .or_else(|| self.globals.get(sinif_adi))
+                    .cloned();
+                if let Some(Deger::BytecodeSinif {
+                    ad: class_name,
+                    metotlar,
+                    baslatici_index,
+                }) = class_value
+                {
+                    if let Some(&method_index) = metotlar.get(name) {
+                        let mut captured = HashMap::new();
+                        captured.insert(
+                            class_name.clone(),
+                            Deger::BytecodeSinif {
+                                ad: class_name,
+                                metotlar,
+                                baslatici_index,
+                            },
+                        );
+                        if let Err(error) = self.bytecode_cagrisi_baslat(
+                            Some(name.to_string()),
+                            method_index,
+                            captured,
+                            args,
+                            Some(receiver),
+                        ) {
+                            self.hata_firlat_cerceveli(
+                                error,
+                                Some(StackFrame {
+                                    function: name.to_string(),
+                                    location: self.current_location,
+                                }),
+                            );
+                        }
+                        return;
+                    }
+                }
+                let field = match alanlar.try_borrow() {
+                    Ok(fields) => match fields.get(name).cloned() {
+                        Some(field) => field,
+                        None => {
+                            self.hata_firlat(format!("Nesne özelliği bulunamadı: {name}"));
+                            return;
+                        }
+                    },
+                    Err(_) => {
+                        self.hata_firlat("Metot/alan erişimi: hedef kullanımda".to_string());
+                        return;
+                    }
+                };
+                self.deger_cagrisi_calistir(field, args, Some(receiver));
+            }
+            Deger::Sozluk(map) => {
+                if name == "getir" {
+                    let [Deger::Metin(key)] = args.as_slice() else {
+                        self.hata_firlat(
+                            "sözlük.getir: tam olarak 1 metin anahtarı gerekir".to_string(),
+                        );
+                        return;
+                    };
+                    match map.try_borrow() {
+                        Ok(map) => self.stack.push(map.get(key).cloned().unwrap_or(Deger::Bos)),
+                        Err(_) => self.hata_firlat("sözlük.getir: hedef kullanımda".to_string()),
+                    }
+                } else if name == "ayarla" {
+                    let [Deger::Metin(key), value] = args.as_slice() else {
+                        self.hata_firlat(
+                            "sözlük.ayarla: tam olarak metin anahtar ve değer gerekir".to_string(),
+                        );
+                        return;
+                    };
+                    let mut fields = match map.try_borrow_mut() {
+                        Ok(fields) => fields,
+                        Err(_) => {
+                            self.hata_firlat("sözlük.ayarla: hedef kullanımda".to_string());
+                            return;
+                        }
+                    };
+                    if !fields.contains_key(key) && fields.len() >= self.limits.max_collection_items
+                    {
+                        self.hata_firlat(format!(
+                            "sözlük.ayarla: öğe sınırı aşıldı: {}",
+                            self.limits.max_collection_items
+                        ));
+                        return;
+                    }
+                    fields.insert(key.clone(), value.clone());
+                    self.stack.push(Deger::Sayi(1.0));
+                } else {
+                    let callable = match map.try_borrow() {
+                        Ok(map) => match map.get(name).cloned() {
+                            Some(value) => value,
+                            None => {
+                                self.hata_firlat(format!("Sözlük özelliği bulunamadı: {name}"));
+                                return;
+                            }
+                        },
+                        Err(_) => {
+                            self.hata_firlat(
+                                "Sözlük özelliği erişimi: hedef kullanımda".to_string(),
+                            );
+                            return;
+                        }
+                    };
+                    self.deger_cagrisi_calistir(callable, args, None);
+                }
+            }
+            other => self.hata_firlat(format!("Çağrılamayan metot hedefi: {other}")),
         }
     }
 
@@ -469,6 +730,15 @@ impl VM {
         let Some(args) = self.pop_values(argument_count, "fonksiyon çağrısı") else {
             return;
         };
+        self.deger_cagrisi_calistir(callable, args, None);
+    }
+
+    fn deger_cagrisi_calistir(
+        &mut self,
+        callable: Deger,
+        args: Vec<Deger>,
+        kendisi: Option<Deger>,
+    ) {
         match callable {
             Deger::DahiliFonksiyon(function) => {
                 let result =
@@ -502,9 +772,13 @@ impl VM {
                 let function_name = ad
                     .clone()
                     .unwrap_or_else(|| format!("<anonim:{function_index}>"));
-                if let Err(error) =
-                    self.bytecode_cagrisi_baslat(ad, function_index, yakalanan_degiskenler, args)
-                {
+                if let Err(error) = self.bytecode_cagrisi_baslat(
+                    ad,
+                    function_index,
+                    yakalanan_degiskenler,
+                    args,
+                    kendisi,
+                ) {
                     self.hata_firlat_cerceveli(
                         error,
                         Some(StackFrame {
@@ -514,8 +788,46 @@ impl VM {
                     );
                 }
             }
-            Deger::Fonksiyon { .. } => self.hata_firlat(
-                "AST fonksiyonu VM içinde yürütülemez; kaynak yeniden derlenmeli".to_string(),
+            Deger::BytecodeSinif {
+                ad,
+                baslatici_index,
+                ..
+            } => {
+                if !args.is_empty() {
+                    self.hata_firlat(format!(
+                        "{ad} sınıfı kurucu argümanı kabul etmiyor; {} argüman geldi",
+                        args.len()
+                    ));
+                    return;
+                }
+                let instance = Deger::Nesne {
+                    sinif_adi: ad.clone(),
+                    alanlar: Gc::new(HashMap::new()),
+                    module_kimligi: None,
+                };
+                if let Some(init_index) = baslatici_index {
+                    if let Err(error) = self.bytecode_cagrisi_baslat(
+                        Some(format!("{ad}.<baslatici>")),
+                        init_index,
+                        HashMap::new(),
+                        Vec::new(),
+                        Some(instance),
+                    ) {
+                        self.hata_firlat_cerceveli(
+                            error,
+                            Some(StackFrame {
+                                function: ad,
+                                location: self.current_location,
+                            }),
+                        );
+                    }
+                } else {
+                    self.stack.push(instance);
+                }
+            }
+            Deger::Fonksiyon { .. } | Deger::Sinif { .. } => self.hata_firlat(
+                "AST fonksiyonu veya sınıfı VM içinde yürütülemez; kaynak yeniden derlenmeli"
+                    .to_string(),
             ),
             other => self.hata_firlat(format!("Çağrılamayan değer: {other}")),
         }
@@ -527,6 +839,7 @@ impl VM {
         function_index: usize,
         yakalanan_degiskenler: HashMap<String, Deger>,
         args: Vec<Deger>,
+        kendisi: Option<Deger>,
     ) -> Result<(), String> {
         if self.call_depth >= self.limits.max_call_depth {
             return Err("Azami özyineleme derinliği aşıldı".to_string());
@@ -550,6 +863,9 @@ impl VM {
             yakalanan_degiskenler: yakalanan_degiskenler.clone(),
         };
         let mut locals = yakalanan_degiskenler;
+        if let Some(instance) = kendisi {
+            locals.insert("kendisi".to_string(), instance);
+        }
         if let Some(name) = &ad {
             locals.insert(name.clone(), callable_copy);
         }
@@ -593,7 +909,7 @@ impl VM {
             error: None,
         });
         if let Err(error) =
-            self.bytecode_cagrisi_baslat(ad, function_index, yakalanan_degiskenler, args)
+            self.bytecode_cagrisi_baslat(ad, function_index, yakalanan_degiskenler, args, None)
         {
             self.sync_call_boundaries.pop();
             return Deger::Hata(error);

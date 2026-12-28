@@ -239,6 +239,7 @@ fn trace_value(value: &Deger, visitor: &mut dyn FnMut(usize), depth: usize) {
         | Deger::DahiliFonksiyon(_)
         | Deger::BaglamliDahiliFonksiyon(_)
         | Deger::Sinif { .. }
+        | Deger::BytecodeSinif { .. }
         | Deger::Hata(_)
         | Deger::Harici(_) => {}
     }

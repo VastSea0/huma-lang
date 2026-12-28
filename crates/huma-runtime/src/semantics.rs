@@ -44,7 +44,7 @@ fn tur_adi(deger: &Deger) -> &'static str {
         | Deger::BytecodeFonksiyon { .. }
         | Deger::DahiliFonksiyon(_)
         | Deger::BaglamliDahiliFonksiyon(_) => "fonksiyon",
-        Deger::Sinif { .. } => "sınıf",
+        Deger::Sinif { .. } | Deger::BytecodeSinif { .. } => "sınıf",
         Deger::Nesne { .. } => "nesne",
         Deger::Sozluk(_) => "sözlük",
         Deger::Hata(_) => "hata",
@@ -154,7 +154,8 @@ pub fn esit_mi(left: &Deger, right: &Deger) -> Result<bool, String> {
                 | Deger::BytecodeFonksiyon { .. }
                 | Deger::DahiliFonksiyon(_)
                 | Deger::BaglamliDahiliFonksiyon(_)
-                | Deger::Sinif { .. },
+                | Deger::Sinif { .. }
+                | Deger::BytecodeSinif { .. },
                 _,
             )
             | (
@@ -163,7 +164,8 @@ pub fn esit_mi(left: &Deger, right: &Deger) -> Result<bool, String> {
                 | Deger::BytecodeFonksiyon { .. }
                 | Deger::DahiliFonksiyon(_)
                 | Deger::BaglamliDahiliFonksiyon(_)
-                | Deger::Sinif { .. },
+                | Deger::Sinif { .. }
+                | Deger::BytecodeSinif { .. },
             ) => Err("Fonksiyon ve sınıf değerleri eşitlikle karşılaştırılamaz".to_string()),
             _ => Ok(false),
         }
@@ -374,6 +376,112 @@ pub fn koleksiyon_erisimi(koleksiyon: Deger, indeks: Deger) -> Result<Deger, Str
             "{koleksiyon} değerine {indeks} indeksiyle erişilemez"
         )),
     }
+}
+
+/// `her <ad> <kaynak> için` döngüsünün yinelediği anlık öğe listesi.
+pub fn yinelenebilir_ogeler(kaynak: Deger) -> Result<Vec<Deger>, String> {
+    match kaynak {
+        Deger::Liste(items) => items
+            .try_borrow()
+            .map(|items| items.clone())
+            .map_err(|_| "Yineleme sırasında liste kullanımda".to_string()),
+        Deger::Metin(text) => Ok(text
+            .chars()
+            .map(|ch| Deger::Metin(ch.to_string()))
+            .collect()),
+        Deger::Sozluk(map) => {
+            let map = map
+                .try_borrow()
+                .map_err(|_| "Yineleme sırasında sözlük kullanımda".to_string())?;
+            let mut keys: Vec<String> = map.keys().cloned().collect();
+            keys.sort();
+            Ok(keys.into_iter().map(Deger::Metin).collect())
+        }
+        _ => Err("Yineleme yalnızca liste, metin veya sözlük üzerinde yapılabilir".to_string()),
+    }
+}
+
+/// `koleksiyon[indeks] = değer olsun` atamasının normatif uygulaması.
+pub fn koleksiyon_atama(
+    koleksiyon: Deger,
+    indeks: Deger,
+    deger: Deger,
+    max_items: usize,
+) -> Result<(), String> {
+    match (koleksiyon, indeks) {
+        (Deger::Liste(l), Deger::Sayi(i)) => {
+            let mut values = l
+                .try_borrow_mut()
+                .map_err(|_| "Liste ataması hedefi kullanımda".to_string())?;
+            let index = crate::builtins::indeks_dogrula(i, values.len(), "Liste ataması")?;
+            values[index] = deger;
+            Ok(())
+        }
+        (Deger::Sozluk(m), Deger::Metin(key)) => {
+            crate::builtins::insert_keyed_value(&m, key, deger, max_items, "Sözlük ataması")
+        }
+        (Deger::Nesne { alanlar, .. }, Deger::Metin(key)) => {
+            crate::builtins::insert_keyed_value(&alanlar, key, deger, max_items, "Nesne ataması")
+        }
+        (container, index) => Err(format!(
+            "{} değerine {} indeksiyle atama yapılamaz",
+            container, index
+        )),
+    }
+}
+
+/// `liste'ye değer'i ekle` komutunun normatif uygulaması.
+pub fn liste_ekle(liste: Deger, deger: Deger, max_items: usize) -> Result<(), String> {
+    let Deger::Liste(list) = liste else {
+        return Err("Liste ekleme hedefi liste olmalıdır".to_string());
+    };
+    let additions = if let Deger::Liste(values) = &deger {
+        values
+            .try_borrow()
+            .map(|values| values.clone())
+            .map_err(|_| "Eklenecek liste kullanımda".to_string())?
+    } else {
+        vec![deger]
+    };
+    let mut list = list
+        .try_borrow_mut()
+        .map_err(|_| "Hedef liste kullanımda".to_string())?;
+    let next_length = list
+        .len()
+        .checked_add(additions.len())
+        .ok_or_else(|| "Liste uzunluğu taştı".to_string())?;
+    if next_length > max_items {
+        return Err(format!(
+            "Liste eleman sınırı aşıldı: {} > {}",
+            next_length, max_items
+        ));
+    }
+    list.extend(additions);
+    Ok(())
+}
+
+/// `liste'den indeks'i çıkar` komutunun normatif uygulaması.
+pub fn liste_cikar(liste: Deger, indeks: Deger) -> Result<(), String> {
+    let final_idx = if let Deger::Liste(index_list) = &indeks {
+        let index_list = index_list
+            .try_borrow()
+            .map_err(|_| "İndeks listesi kullanımda".to_string())?;
+        if index_list.len() != 1 {
+            return Err("Liste çıkarma indeks sarmalayıcısı tek elemanlı olmalıdır".to_string());
+        }
+        index_list[0].clone()
+    } else {
+        indeks
+    };
+    let (Deger::Liste(list), Deger::Sayi(index)) = (liste, final_idx) else {
+        return Err("Liste çıkarma hedefi liste, indeks ise sayı olmalıdır".to_string());
+    };
+    let mut list = list
+        .try_borrow_mut()
+        .map_err(|_| "Hedef liste kullanımda".to_string())?;
+    let index = crate::builtins::indeks_dogrula(index, list.len(), "Liste çıkarma")?;
+    list.remove(index);
+    Ok(())
 }
 
 #[cfg(test)]

@@ -43,6 +43,8 @@ pub enum Token {
     Olarak,       // olarak (modül takma adı)
     Disa,         // dışa
     Aktar,        // aktar
+    Her,          // her
+    Icin,         // için
 
     // Tanımlayıcılar ve Literaller
     Tanimlayici(String),
@@ -120,6 +122,8 @@ impl fmt::Display for Token {
             Token::Olarak => "olarak",
             Token::Disa => "dışa",
             Token::Aktar => "aktar",
+            Token::Her => "her",
+            Token::Icin => "için",
             Token::Tanimlayici(s) => s,
             Token::Sayi(n) => return write!(f, "{}", n),
             Token::Metin(s) => return write!(f, "\"{}\"", s),

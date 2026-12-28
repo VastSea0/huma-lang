@@ -160,7 +160,9 @@ pub(crate) fn kayit_et(globals: &mut HashMap<String, Deger>) {
                 | Deger::DahiliFonksiyon(_)
                 | Deger::BaglamliDahiliFonksiyon(_) => Deger::Metin("fonksiyon".to_string()),
                 Deger::Nesne { sinif_adi, .. } => Deger::Metin(sinif_adi.clone()),
-                Deger::Sinif { ad, .. } => Deger::Metin(format!("sınıf_{}", ad)),
+                Deger::Sinif { ad, .. } | Deger::BytecodeSinif { ad, .. } => {
+                    Deger::Metin(format!("sınıf_{}", ad))
+                }
                 Deger::Bayt(_) => Deger::Metin("bayt".to_string()),
                 Deger::GorevId(_) => Deger::Metin("görev".to_string()),
                 Deger::Bos => Deger::Metin("boş".to_string()),

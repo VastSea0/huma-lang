@@ -13,7 +13,7 @@ dosyasındadır.
 - Tanımlayıcılar lexer tarafından Unicode NFC biçimine getirilir. Böylece görsel
   olarak aynı birleşik ve ayrık Unicode yazımları aynı adı belirtir.
 - Türkçe karakterler doğrudan kullanılabilir: `değer`, `öğrenci_sayısı`, `çözüm`.
-- Anahtar sözcükler tanımlayıcı olarak kullanılamaz. Özellikle `doğru`, `yanlış`, `liste`, `devam` ve `kır` ayrılmıştır. ASCII eşdeğerleri de ayrılmıştır: `dogru`, `yanlis`, `sinif` gibi.
+- Anahtar sözcükler tanımlayıcı olarak kullanılamaz. Özellikle `doğru`, `yanlış`, `liste`, `her`, `için`, `devam` ve `kır` ayrılmıştır. ASCII eşdeğerleri de ayrılmıştır: `dogru`, `yanlis`, `sinif`, `icin` gibi.
 - `//` ile satır sonuna kadar yorum yazılır.
 - Noktalı virgül isteğe bağlıdır.
 - Metin kaçışları yalnızca `\n`, `\r`, `\t`, `\\`, `\"` ve tam iki onaltılık
@@ -174,9 +174,17 @@ i < 10 olduğu sürece {
 j = 1'den 5'e kadar {
     j'yi yazdır
 }
+
+her öğe [10, 20, 30] için {
+    öğe'yi yazdır
+}
 ```
 
-Aralık iki sınırı da içerir. `devam` ve `kır` yalnızca döngü içinde geçerlidir;
+Aralık iki sınırı da içerir. `her <ad> <ifade> için { ... }` döngüsü,
+başlangıçta bir kez değerlendirilen kaynağın anlık görüntüsü üzerinde gezer:
+listelerde öğeleri, metinlerde Unicode karakterlerini, sözlüklerde ise
+sıralı anahtarları döndürür. Diğer türler çalışma zamanı hatası verir.
+`devam` ve `kır` yalnızca döngü içinde geçerlidir;
 döngü dışında kullanılmaları sözdizimi hatasıdır. Fonksiyon ve sınıf gövdeleri
 çevreleyen döngüyü görmez: döngü içinde tanımlanan bir fonksiyondaki `kır`
 dıştaki döngüyü kıramaz.

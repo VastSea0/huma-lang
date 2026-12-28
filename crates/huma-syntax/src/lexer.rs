@@ -480,6 +480,8 @@ impl Lexer {
             "olarak" => Token::Olarak,
             "dışa" | "disa" => Token::Disa,
             "aktar" => Token::Aktar,
+            "her" => Token::Her,
+            "için" | "icin" => Token::Icin,
             _ => Token::Tanimlayici(s),
         };
 

@@ -333,6 +333,8 @@ impl Parser {
 
             Token::Kir => self.dongu_kontrolu(Komut::Kir, "kır"),
 
+            Token::Her => self.parse_her_icin(),
+
             // Identifier ile başlayan komutlar — özel kalıpları kontrol et
             Token::Tanimlayici(_) => {
                 let ad = match &self.current_token {
@@ -801,6 +803,40 @@ impl Parser {
         self.consume(Token::AcikSuskun);
         let govde = self.dongu_govdesi();
         Some(Komut::DonguKomutu { kosul, govde })
+    }
+
+    /// her öğe kaynak için { gövde }
+    fn parse_her_icin(&mut self) -> Option<Komut> {
+        self.consume(Token::Her);
+        let degisken = match self.current_token.clone() {
+            Token::Tanimlayici(ad) => {
+                self.next_token();
+                ad
+            }
+            gelen => {
+                self.error(&format!(
+                    "'her' sonrasında döngü değişkeni adı bekleniyordu ama {} geldi",
+                    gelen
+                ));
+                if self.current_token != Token::Son {
+                    self.next_token();
+                }
+                return None;
+            }
+        };
+        let kaynak = self.parse_ifade();
+        if !self.consume(Token::Icin) {
+            return None;
+        }
+        if !self.consume(Token::AcikSuskun) {
+            return None;
+        }
+        let govde = self.dongu_govdesi();
+        Some(Komut::HerIcinDongusu {
+            degisken,
+            kaynak,
+            govde,
+        })
     }
 
     /// dene { } yakala hata { }

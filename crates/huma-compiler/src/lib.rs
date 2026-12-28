@@ -267,9 +267,9 @@ mod tests {
     }
 
     #[test]
-    fn pipeline_desteklenmeyen_liste_atamasini_reddeder() {
-        let error = pipeline::compile_source("dizi = [1] olsun\ndizi[0] = 2 olsun")
-            .expect_err("Liste ataması bytecode alt kümesinde reddedilmeli");
-        assert!(error.to_string().contains("atama hedefini desteklemiyor"));
+    fn pipeline_liste_atamasi_yorumlayici_ve_vmde_esittir() {
+        arka_uclar_esit(
+            "dizi = [1, 2] olsun\ndizi[0] = 9 olsun\ndizi[0]'ı yazdır\ndizi[1]'i yazdır",
+        );
     }
 }

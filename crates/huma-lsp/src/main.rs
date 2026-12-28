@@ -77,6 +77,9 @@ fn tanimlari_topla(text: &str) -> Vec<Tanim> {
             Komut::DegiskenTanimla { ad, .. } => ekle(ad, TanimTuru::Degisken),
             Komut::AralikDongusu {
                 degisken, govde, ..
+            }
+            | Komut::HerIcinDongusu {
+                degisken, govde, ..
             } => {
                 ekle(degisken, TanimTuru::Degisken);
                 gez(govde, konum, out);

@@ -15,6 +15,7 @@ komut            = fonksiyon-tanımı
                  | koşul
                  | süre-döngüsü
                  | aralık-döngüsü
+                 | her-döngüsü
                  | liste-ekleme
                  | liste-çıkarma
                  | deneme
@@ -54,6 +55,7 @@ koşul            = ifade, [ soru-eki ], "ise", blok,
 süre-döngüsü     = ifade, "olduğu", "sürece", blok ;
 aralık-döngüsü   = tanımlayıcı, "=", ifade, [ ayrılma-eki ],
                    ifade, [ yönelme-eki ], [ "kadar" ], blok ;
+her-döngüsü      = "her", tanımlayıcı, ifade, "için", blok ;
 liste-ekleme     = ifade, yönelme-eki, ifade, [ durum-eki ], "ekle", ayraç
                  | ifade, "[", ifade, "]", "ekle", ayraç ;
 liste-çıkarma    = ifade, ayrılma-eki, ifade, [ durum-eki ], "çıkar", ayraç

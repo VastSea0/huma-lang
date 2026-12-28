@@ -14,6 +14,8 @@ pub struct Derleyici {
     donguler: Vec<DonguBaglami>,
     /// Derlenmekte olan iç içe `dene` gövdesi sayısı.
     dene_derinligi: usize,
+    /// `her ... için` döngüleri için benzersiz iç değişken sayacı.
+    loop_counter: usize,
 }
 
 struct DonguBaglami {
@@ -43,6 +45,7 @@ impl Derleyici {
             errors: Vec::new(),
             donguler: Vec::new(),
             dene_derinligi: 0,
+            loop_counter: 0,
         }
     }
 
@@ -98,6 +101,7 @@ impl Derleyici {
         self.instructions.clear();
         self.instruction_spans.clear();
         self.errors.clear();
+        self.loop_counter = 0;
         for komut in program {
             self.komut_derle(komut);
         }
@@ -146,17 +150,28 @@ impl Derleyici {
             OpCode::DefineFunction { function_index, .. } | OpCode::MakeClosure(function_index) => {
                 *function_index = function_index.saturating_add(function_base);
             }
+            OpCode::DefineClass {
+                methods,
+                initializer_index,
+                ..
+            } => {
+                for (_, method_index) in methods {
+                    *method_index = method_index.saturating_add(function_base);
+                }
+                if let Some(init_index) = initializer_index {
+                    *init_index = init_index.saturating_add(function_base);
+                }
+            }
             _ => {}
         }
     }
 
-    fn fonksiyon_ekle(&mut self, params: Vec<String>, body: Vec<Komut>) -> Option<usize> {
-        let mut child = Derleyici::new();
-        for command in body {
-            child.komut_derle(command);
-        }
-        child.instructions.push(OpCode::Bos);
-        child.instructions.push(OpCode::Return);
+    fn alt_derleyici_birlestir(
+        &mut self,
+        params: Vec<String>,
+        mut child: Derleyici,
+        label: &str,
+    ) -> Option<usize> {
         child
             .instruction_spans
             .resize(child.instructions.len(), None);
@@ -165,7 +180,7 @@ impl Derleyici {
                 child
                     .errors
                     .into_iter()
-                    .map(|error| format!("Fonksiyon gövdesi: {error}")),
+                    .map(|error| format!("{label}: {error}")),
             );
             return None;
         }
@@ -193,6 +208,28 @@ impl Derleyici {
             instruction_spans: child.instruction_spans,
         });
         Some(function_index)
+    }
+
+    fn fonksiyon_ekle(&mut self, params: Vec<String>, body: Vec<Komut>) -> Option<usize> {
+        let mut child = Derleyici::new();
+        for command in body {
+            child.komut_derle(command);
+        }
+        child.instructions.push(OpCode::Bos);
+        child.instructions.push(OpCode::Return);
+        self.alt_derleyici_birlestir(params, child, "Fonksiyon gövdesi")
+    }
+
+    fn sinif_baslatici_ekle(&mut self, fields: Vec<(String, Ifade)>) -> Option<usize> {
+        let mut child = Derleyici::new();
+        for (name, expr) in fields {
+            child.ifade_derle(expr);
+            child.instructions.push(OpCode::LoadSelf);
+            child.instructions.push(OpCode::FieldStore(name.into()));
+        }
+        child.instructions.push(OpCode::LoadSelf);
+        child.instructions.push(OpCode::Return);
+        self.alt_derleyici_birlestir(Vec::new(), child, "Sınıf alanı başlatıcısı")
     }
 
     fn ifade_derle(&mut self, ifade: Ifade) {
@@ -289,17 +326,34 @@ impl Derleyici {
                 pos,
             } => {
                 let arg_len = argumanlar.len();
-                for arg in argumanlar {
-                    self.ifade_derle(arg);
+                if let Ifade::NesneErisim { nesne, ozellik } = *fonksiyon {
+                    self.ifade_derle(*nesne);
+                    for arg in argumanlar {
+                        self.ifade_derle(arg);
+                    }
+                    let call_index = self.instructions.len();
+                    self.instructions.push(OpCode::CallMethod {
+                        name: ozellik.into(),
+                        arg_len,
+                    });
+                    self.instruction_spans.resize(self.instructions.len(), None);
+                    self.instruction_spans[call_index] = Some(SourceSpan {
+                        line: pos.0,
+                        column: pos.1,
+                    });
+                } else {
+                    for arg in argumanlar {
+                        self.ifade_derle(arg);
+                    }
+                    self.ifade_derle(*fonksiyon);
+                    let call_index = self.instructions.len();
+                    self.instructions.push(OpCode::Call(arg_len));
+                    self.instruction_spans.resize(self.instructions.len(), None);
+                    self.instruction_spans[call_index] = Some(SourceSpan {
+                        line: pos.0,
+                        column: pos.1,
+                    });
                 }
-                self.ifade_derle(*fonksiyon);
-                let call_index = self.instructions.len();
-                self.instructions.push(OpCode::Call(arg_len));
-                self.instruction_spans.resize(self.instructions.len(), None);
-                self.instruction_spans[call_index] = Some(SourceSpan {
-                    line: pos.0,
-                    column: pos.1,
-                });
             }
             Ifade::Bekle(e) => {
                 self.ifade_derle(*e);
@@ -329,9 +383,11 @@ impl Derleyici {
             }
             Ifade::NesneErisim { nesne, ozellik } => {
                 self.ifade_derle(*nesne);
-                let idx = self.constant_ekle(Constant::Metin(ozellik));
-                self.instructions.push(OpCode::PushConstant(idx));
-                self.instructions.push(OpCode::ListAccess);
+                self.instructions.push(OpCode::FieldGet(ozellik.into()));
+            }
+            Ifade::KendisiErisim { ozellik } => {
+                self.instructions.push(OpCode::LoadSelf);
+                self.instructions.push(OpCode::FieldGet(ozellik.into()));
             }
             Ifade::FonksiyonIfadesi {
                 parametreler,
@@ -340,12 +396,6 @@ impl Derleyici {
                 if let Some(function_index) = self.fonksiyon_ekle(parametreler, govde) {
                     self.instructions.push(OpCode::MakeClosure(function_index));
                 }
-            }
-            unsupported => {
-                self.errors.push(format!(
-                    "Bytecode derleyici tarafından henüz desteklenmeyen ifade: {:?}",
-                    unsupported
-                ));
             }
         }
     }
@@ -381,6 +431,29 @@ impl Derleyici {
                 self.ifade_derle(deger);
                 self.instructions.push(OpCode::DefineVar(ad.into()));
             }
+            Komut::ListeOlustur { ad } => {
+                self.instructions.push(OpCode::MakeList(0));
+                self.instructions.push(OpCode::DefineVar(ad.into()));
+            }
+            Komut::ListeEkle { liste, deger } => {
+                self.ifade_derle(deger);
+                self.ifade_derle(liste);
+                self.instructions.push(OpCode::ListAppend);
+            }
+            Komut::ListeCikar { liste, indeks } => {
+                self.ifade_derle(indeks);
+                self.ifade_derle(liste);
+                self.instructions.push(OpCode::ListRemove);
+            }
+            Komut::NesneAlaniAtama {
+                nesne,
+                ozellik,
+                deger,
+            } => {
+                self.ifade_derle(deger);
+                self.ifade_derle(nesne);
+                self.instructions.push(OpCode::FieldStore(ozellik.into()));
+            }
             Komut::IfadeKomutu(ifade) => {
                 if let Ifade::IkiliIslem {
                     sol,
@@ -388,9 +461,27 @@ impl Derleyici {
                     sag,
                 } = ifade
                 {
-                    self.ifade_derle(*sag);
                     match *sol {
-                        Ifade::Degisken(ad) => self.instructions.push(OpCode::StoreVar(ad.into())),
+                        Ifade::Degisken(ad) => {
+                            self.ifade_derle(*sag);
+                            self.instructions.push(OpCode::StoreVar(ad.into()));
+                        }
+                        Ifade::ListeErisim { liste, indeks } => {
+                            self.ifade_derle(*liste);
+                            self.ifade_derle(*indeks);
+                            self.ifade_derle(*sag);
+                            self.instructions.push(OpCode::IndexStore);
+                        }
+                        Ifade::NesneErisim { nesne, ozellik } => {
+                            self.ifade_derle(*sag);
+                            self.ifade_derle(*nesne);
+                            self.instructions.push(OpCode::FieldStore(ozellik.into()));
+                        }
+                        Ifade::KendisiErisim { ozellik } => {
+                            self.ifade_derle(*sag);
+                            self.instructions.push(OpCode::LoadSelf);
+                            self.instructions.push(OpCode::FieldStore(ozellik.into()));
+                        }
                         other => self.errors.push(format!(
                             "Bytecode derleyici bu atama hedefini desteklemiyor: {:?}",
                             other
@@ -493,6 +584,55 @@ impl Derleyici {
                 self.instructions[jump_if_false_idx] = OpCode::JumpIfFalse(end_idx);
                 self.dongu_bitir(increment_idx, end_idx);
             }
+            Komut::HerIcinDongusu {
+                degisken,
+                kaynak,
+                govde,
+            } => {
+                let loop_id = self.loop_counter;
+                self.loop_counter = self.loop_counter.saturating_add(1);
+                let items_var: std::rc::Rc<str> = format!("__her_ogeler_{loop_id}").into();
+                let idx_var: std::rc::Rc<str> = format!("__her_indeks_{loop_id}").into();
+
+                self.ifade_derle(kaynak);
+                self.instructions.push(OpCode::IterItems);
+                self.instructions.push(OpCode::DefineVar(items_var.clone()));
+
+                let zero_idx = self.constant_ekle(Constant::Sayi(0.0));
+                self.instructions.push(OpCode::PushConstant(zero_idx));
+                self.instructions.push(OpCode::DefineVar(idx_var.clone()));
+
+                let start_idx = self.instructions.len();
+                self.instructions.push(OpCode::LoadVar(idx_var.clone()));
+                self.instructions.push(OpCode::LoadVar(items_var.clone()));
+                self.instructions.push(OpCode::Length);
+                self.instructions.push(OpCode::Less);
+
+                let jump_if_false_idx = self.instructions.len();
+                self.instructions.push(OpCode::JumpIfFalse(0));
+
+                self.instructions.push(OpCode::LoadVar(items_var));
+                self.instructions.push(OpCode::LoadVar(idx_var.clone()));
+                self.instructions.push(OpCode::ListAccess);
+                self.instructions.push(OpCode::DefineVar(degisken.into()));
+
+                self.dongu_baslat(None);
+                for k in govde {
+                    self.komut_derle(k);
+                }
+
+                let increment_idx = self.instructions.len();
+                self.instructions.push(OpCode::LoadVar(idx_var.clone()));
+                let one_idx = self.constant_ekle(Constant::Sayi(1.0));
+                self.instructions.push(OpCode::PushConstant(one_idx));
+                self.instructions.push(OpCode::Add);
+                self.instructions.push(OpCode::StoreVar(idx_var));
+
+                self.instructions.push(OpCode::Jump(start_idx));
+                let end_idx = self.instructions.len();
+                self.instructions[jump_if_false_idx] = OpCode::JumpIfFalse(end_idx);
+                self.dongu_bitir(increment_idx, end_idx);
+            }
             Komut::FonksiyonTanimla {
                 ad,
                 parametreler,
@@ -504,6 +644,44 @@ impl Derleyici {
                         function_index,
                     });
                 }
+            }
+            Komut::SinifTanimla { ad, metotlar } => {
+                let mut methods = Vec::new();
+                let mut fields = Vec::new();
+                for item in metotlar {
+                    let inner = match item {
+                        Komut::Konumlu { komut, .. } => *komut,
+                        other => other,
+                    };
+                    match inner {
+                        Komut::FonksiyonTanimla {
+                            ad: method_name,
+                            parametreler,
+                            govde,
+                        } => {
+                            if let Some(method_index) = self.fonksiyon_ekle(parametreler, govde) {
+                                methods.push((method_name.into(), method_index));
+                            }
+                        }
+                        Komut::DegiskenTanimla {
+                            ad: field_name,
+                            deger,
+                        } => {
+                            fields.push((field_name, deger));
+                        }
+                        _ => {}
+                    }
+                }
+                let initializer_index = if fields.is_empty() {
+                    None
+                } else {
+                    self.sinif_baslatici_ekle(fields)
+                };
+                self.instructions.push(OpCode::DefineClass {
+                    name: ad.into(),
+                    methods,
+                    initializer_index,
+                });
             }
             Komut::DeneKomutu {
                 dene_govde,

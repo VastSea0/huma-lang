@@ -171,6 +171,7 @@ fn to_hmi(
         | Deger::DahiliFonksiyon(_)
         | Deger::BaglamliDahiliFonksiyon(_)
         | Deger::Sinif { .. }
+        | Deger::BytecodeSinif { .. }
         | Deger::Hata(_)
         | Deger::Harici(_) => Err("Bu Hüma değeri HMI sınırından geçemez".to_string()),
     }
