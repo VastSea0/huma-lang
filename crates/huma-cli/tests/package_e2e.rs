@@ -536,3 +536,61 @@ fn yonetilen_calistirma_kilitten_sapan_kurulu_paketi_reddeder() {
     assert!(direct_stderr.contains("Bütünlük hatası"), "{direct_stderr}");
     fs::remove_dir_all(&project).expect("Geçici proje temizlenmeli");
 }
+
+#[test]
+fn kaynak_alintili_tani_ve_oneri_gosterilir() {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("Sistem saati Unix epoch sonrasında olmalı")
+        .as_nanos();
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|path| path.parent())
+        .expect("Workspace kökü bulunmalı")
+        .to_path_buf();
+    let dir =
+        workspace
+            .join("target")
+            .join(format!("huma_diag_e2e_{}_{}", std::process::id(), nonce));
+    fs::create_dir_all(&dir).expect("Geçici dizin oluşturulmalı");
+
+    // Yazım hatası önerisi + kaynak alıntısı + NO_COLOR (renksiz çıktı) + zaman damgası yok
+    fs::write(dir.join("oneri.hb"), "sayac = 10 olsun\nsayca'yı yazdır\n")
+        .expect("Kaynak yazılmalı");
+    let out = Command::new(env!("CARGO_BIN_EXE_huma"))
+        .args(["run", "oneri.hb"])
+        .env("NO_COLOR", "1")
+        .current_dir(&dir)
+        .output()
+        .expect("Hüma CLI başlatılmalı");
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("hata[HUMA-RUNTIME-0001]:"), "{stderr}");
+    assert!(stderr.contains("--> oneri.hb:2:1"), "{stderr}");
+    assert!(stderr.contains("2 | sayca'yı yazdır"), "{stderr}");
+    assert!(stderr.contains("^"), "{stderr}");
+    assert!(
+        stderr.contains("bunu mu demek istediniz: 'sayac'?"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("\x1b["), "{stderr}");
+    assert!(!stderr.contains("ERROR"), "{stderr}");
+
+    // Derin özyinelemede katlanmış çağrı izi
+    fs::write(
+        dir.join("derin.hb"),
+        "dal fonksiyon olsun {\n    dal()\n}\ndal()\n",
+    )
+    .expect("Kaynak yazılmalı");
+    let deep = Command::new(env!("CARGO_BIN_EXE_huma"))
+        .args(["run", "derin.hb"])
+        .env("NO_COLOR", "1")
+        .current_dir(&dir)
+        .output()
+        .expect("Hüma CLI başlatılmalı");
+    assert_eq!(deep.status.code(), Some(4));
+    let deep_stderr = String::from_utf8_lossy(&deep.stderr);
+    assert!(deep_stderr.contains("×"), "{deep_stderr}");
+
+    fs::remove_dir_all(&dir).expect("Geçici dizin temizlenmeli");
+}

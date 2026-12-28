@@ -2088,11 +2088,55 @@ impl Yorumlayici {
         match self.global_degiskenler.get(ad).cloned() {
             Some(value) => value,
             None => {
-                let message = format!("Tanımsız değişken: {}", ad);
+                let message = match self.benzer_ad_onerisi(ad) {
+                    Some(oneri) => {
+                        format!("Tanımsız değişken: {ad}; bunu mu demek istediniz: '{oneri}'?")
+                    }
+                    None => format!("Tanımsız değişken: {ad}"),
+                };
                 self.runtime_error_ekle(message.clone());
                 Deger::Hata(message)
             }
         }
+    }
+
+    fn benzer_ad_onerisi(&self, hedef: &str) -> Option<String> {
+        let hedef_uzunluk = hedef.chars().count();
+        if hedef_uzunluk < 2 {
+            return None;
+        }
+        let mut en_iyi: Option<(usize, &str)> = None;
+        let adaylar = self
+            .yerel_scopes
+            .iter()
+            .rev()
+            .flat_map(|scope| scope.keys().map(String::as_str))
+            .chain(self.active_module_calls.iter().rev().flat_map(|module_id| {
+                self.module_environments
+                    .get(module_id)
+                    .into_iter()
+                    .flat_map(|env| env.keys().map(String::as_str))
+            }))
+            .chain(self.global_degiskenler.keys().map(String::as_str));
+        for aday in adaylar {
+            if aday == hedef {
+                continue;
+            }
+            let mesafe = levenshtein_mesafesi(hedef, aday);
+            if mesafe == 0 || mesafe > 2 || mesafe >= hedef_uzunluk {
+                continue;
+            }
+            match en_iyi {
+                None => en_iyi = Some((mesafe, aday)),
+                Some((en_iyi_mesafe, en_iyi_ad))
+                    if mesafe < en_iyi_mesafe || (mesafe == en_iyi_mesafe && aday < en_iyi_ad) =>
+                {
+                    en_iyi = Some((mesafe, aday));
+                }
+                _ => {}
+            }
+        }
+        en_iyi.map(|(_, ad)| ad.to_string())
     }
 
     fn degisken_ata(&mut self, ad: String, deger: Deger) {
@@ -3346,4 +3390,28 @@ impl Yorumlayici {
     fn dogruluk_kontrolu(&self, deger: Deger) -> Result<bool, String> {
         crate::semantics::dogru_mu(&deger)
     }
+}
+
+fn levenshtein_mesafesi(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    if a.is_empty() {
+        return b.len();
+    }
+    if b.is_empty() {
+        return a.len();
+    }
+    let mut onceki: Vec<usize> = (0..=b.len()).collect();
+    let mut simdiki = vec![0usize; b.len() + 1];
+    for (i, ch_a) in a.iter().enumerate() {
+        simdiki[0] = i + 1;
+        for (j, ch_b) in b.iter().enumerate() {
+            let maliyet = usize::from(ch_a != ch_b);
+            simdiki[j + 1] = (onceki[j + 1] + 1)
+                .min(simdiki[j] + 1)
+                .min(onceki[j] + maliyet);
+        }
+        std::mem::swap(&mut onceki, &mut simdiki);
+    }
+    onceki[b.len()]
 }

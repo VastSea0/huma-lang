@@ -35,43 +35,87 @@ fn vm_hazirla(program: huma_core::bytecode::Program, trusted_in_process_ffi: boo
     vm
 }
 
+/// Kaynak metni ve dosya adını `HumaError` zincirini bozmadan taşır.
+#[derive(Debug)]
+pub struct SourceError {
+    pub error: huma_core::HumaError,
+    pub file: String,
+    pub source: String,
+}
+
+impl std::fmt::Display for SourceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&huma_core::error::format_diagnostic(
+            &self.error,
+            Some(&self.file),
+            Some(&self.source),
+            false,
+        ))
+    }
+}
+
+impl std::error::Error for SourceError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+fn wrap_source_error(error: huma_core::HumaError, file: &str, source: &str) -> anyhow::Error {
+    SourceError {
+        error,
+        file: file.to_string(),
+        source: source.to_string(),
+    }
+    .into()
+}
+
 /// Run a `.hb` source file through the tree-walking interpreter.
 pub fn run_file(path: &str, trusted_in_process_ffi: bool) -> Result<()> {
     let source = huma_compiler::pipeline::read_source_file(path)
         .with_context(|| format!("'{}' dosyası okunamadı", path))?;
-    run_source(&source, false, trusted_in_process_ffi)
+    run_source_named(&source, path, false, trusted_in_process_ffi)
 }
 
 /// Run a `.hb` source file by compiling to Bytecode and executing in Bytecode VM.
 pub fn run_vm_file(path: &str, trusted_in_process_ffi: bool) -> Result<()> {
     let source = huma_compiler::pipeline::read_source_file(path)
         .with_context(|| format!("'{}' dosyası okunamadı", path))?;
-    run_source(&source, true, trusted_in_process_ffi)
+    run_source_named(&source, path, true, trusted_in_process_ffi)
 }
 
 /// Execute inline Hüma source text on the interpreter or VM.
 pub fn run_source(source: &str, vm: bool, trusted_in_process_ffi: bool) -> Result<()> {
+    run_source_named(source, "<ifade>", vm, trusted_in_process_ffi)
+}
+
+fn run_source_named(
+    source: &str,
+    file: &str,
+    vm: bool,
+    trusted_in_process_ffi: bool,
+) -> Result<()> {
     if vm {
         eprintln!("Uyarı: Hüma VM deneysel bir backend'dir; normatif backend yorumlayıcıdır.");
         let lexer = Lexer::new(source);
         let mut parser = Parser::new(lexer);
         let (program_ast, diagnostics) = parser.parse_program_with_diagnostics();
         if let Some(first) = diagnostics.into_iter().next() {
-            return Err(first.into());
+            return Err(wrap_source_error(first, file, source));
         }
 
         let mut derleyici = huma_core::compiler::Derleyici::new();
-        let bytecode_prog = derleyici
-            .derle_kontrollu(program_ast)
-            .map_err(huma_core::HumaError::CompileError)?;
+        let bytecode_prog = derleyici.derle_kontrollu(program_ast).map_err(|err| {
+            wrap_source_error(huma_core::HumaError::CompileError(err), file, source)
+        })?;
 
         let mut vm = vm_hazirla(bytecode_prog, trusted_in_process_ffi);
-        vm.run_checked()?;
+        vm.run_checked()
+            .map_err(|err| wrap_source_error(err, file, source))?;
         Ok(())
     } else {
         let mut interp = Yorumlayici::new();
         yorumlayiciyi_hazirla(&mut interp, trusted_in_process_ffi);
-        execute_source(source, &mut interp)
+        execute_source(source, &mut interp).map_err(|err| wrap_source_error(err, file, source))
     }
 }
 
@@ -198,7 +242,17 @@ pub fn start_repl(trusted_in_process_ffi: bool) -> Result<()> {
         }
 
         if let Err(error) = execute_source(trimmed, &mut interp) {
-            eprintln!("{}", error);
+            let use_color = std::io::IsTerminal::is_terminal(&io::stderr())
+                && std::env::var_os("NO_COLOR").is_none();
+            eprintln!(
+                "{}",
+                huma_core::error::format_diagnostic(
+                    &error,
+                    Some("<repl>"),
+                    Some(trimmed),
+                    use_color
+                )
+            );
         }
     }
     Ok(())
@@ -355,12 +409,19 @@ fn run_test_file(path: &Path) -> Result<TestOutcome> {
         .ancestors()
         .skip(1)
         .find(|dir| dir.join("huma.json").is_file());
+    // Golden test: yanındaki `.beklenen` tam stdout'u, `.hata` beklenen hata
+    // iletisini tanımlar (tests/golden_tests.rs ile aynı sözleşme).
+    let expected_stdout = read_optional_text(&path.with_extension("beklenen"))?;
+    let expected_error = read_optional_text(&path.with_extension("hata"))?;
     let mut command = Command::new(executable);
     if let Some(root) = package_root {
         command.current_dir(root);
     }
+    command.arg("run");
+    if expected_error.is_some() {
+        command.arg("--json");
+    }
     let mut child = command
-        .arg("run")
         .arg(&path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -427,10 +488,6 @@ fn run_test_file(path: &Path) -> Result<TestOutcome> {
     let stderr =
         String::from_utf8(stderr).with_context(|| "Test standart hatası geçerli UTF-8 değil")?;
 
-    // Golden test: yanındaki `.beklenen` tam stdout'u, `.hata` beklenen hata
-    // iletisini tanımlar (tests/golden_tests.rs ile aynı sözleşme).
-    let expected_stdout = read_optional_text(&path.with_extension("beklenen"))?;
-    let expected_error = read_optional_text(&path.with_extension("hata"))?;
     if expected_stdout.is_some() || expected_error.is_some() {
         let mut mismatches = Vec::new();
         if out != expected_stdout.clone().unwrap_or_default() {
@@ -445,11 +502,16 @@ fn run_test_file(path: &Path) -> Result<TestOutcome> {
                 "'{}' hatası bekleniyordu, program başarılı bitti",
                 error.trim()
             )),
-            Some(error) if !stderr.contains(error.trim()) => mismatches.push(format!(
-                "hata beklenenden farklı:\n--- beklenen\n{}\n--- gelen\n{}",
-                error.trim(),
-                stderr.trim()
-            )),
+            Some(error) => {
+                let canonical = canonical_error_from_stderr(&stderr);
+                if !canonical.contains(error.trim()) {
+                    mismatches.push(format!(
+                        "hata beklenenden farklı:\n--- beklenen\n{}\n--- gelen\n{}",
+                        error.trim(),
+                        canonical.trim()
+                    ));
+                }
+            }
             None if !status.success() => {
                 mismatches.push(format!("beklenmeyen hata: {}", stderr.trim()))
             }
@@ -589,13 +651,45 @@ fn is_test_file(path: &Path) -> bool {
     path.components().any(|c| c.as_os_str() == "tests")
 }
 
+fn canonical_error_from_stderr(stderr: &str) -> String {
+    use huma_core::error::{DiagnosticEnvelope, ErrorCategory, HumaError, RuntimeDiagnostic};
+    let Some(json_line) = stderr.lines().find(|line| line.starts_with('{')) else {
+        return stderr.to_string();
+    };
+    let Ok(envelope) = serde_json::from_str::<DiagnosticEnvelope>(json_line) else {
+        return stderr.to_string();
+    };
+    match envelope.category {
+        ErrorCategory::Syntax => {
+            if let Some(loc) = envelope.location {
+                HumaError::SyntaxError {
+                    line: loc.line,
+                    col: loc.column,
+                    message: envelope.message,
+                }
+                .to_string()
+            } else {
+                envelope.message
+            }
+        }
+        ErrorCategory::Runtime => HumaError::RuntimeError(RuntimeDiagnostic {
+            message: envelope.message,
+            location: envelope.location,
+            stack: envelope.stack.into_vec(),
+        })
+        .to_string(),
+        ErrorCategory::Compile => HumaError::CompileError(envelope.message).to_string(),
+        _ => envelope.message,
+    }
+}
+
 /// Helper: lex → parse → interpret.
-fn execute_source(source: &str, interp: &mut Yorumlayici) -> Result<()> {
+fn execute_source(source: &str, interp: &mut Yorumlayici) -> huma_core::HumaResult<()> {
     let lexer = Lexer::new(source);
     let mut parser = Parser::new(lexer);
     let (program, diagnostics) = parser.parse_program_with_diagnostics();
     if let Some(first) = diagnostics.into_iter().next() {
-        return Err(first.into());
+        return Err(first);
     }
     interp.yorumla_kontrollu(program)?;
     Ok(())

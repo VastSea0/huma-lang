@@ -83,6 +83,41 @@ pub struct RuntimeDiagnostic {
     pub stack: Vec<StackFrame>,
 }
 
+/// Ardışık aynı çağrı çerçevelerini `(çerçeve, tekrar_sayısı)` biçiminde katlar.
+pub fn fold_stack_frames(stack: &[StackFrame]) -> Vec<(&StackFrame, usize)> {
+    let mut folded: Vec<(&StackFrame, usize)> = Vec::new();
+    for frame in stack {
+        if let Some((last, count)) = folded.last_mut() {
+            if *last == frame {
+                *count += 1;
+                continue;
+            }
+        }
+        folded.push((frame, 1));
+    }
+    folded
+}
+
+fn write_folded_stack(
+    formatter: &mut std::fmt::Formatter<'_>,
+    stack: &[StackFrame],
+) -> std::fmt::Result {
+    write!(formatter, "Çağrı izi: ")?;
+    for (index, (frame, count)) in fold_stack_frames(stack).into_iter().enumerate() {
+        if index > 0 {
+            write!(formatter, " <- ")?;
+        }
+        write!(formatter, "{}", frame.function)?;
+        if let Some(location) = frame.location {
+            write!(formatter, " ({}:{})", location.line, location.column)?;
+        }
+        if count > 1 {
+            write!(formatter, " × {count}")?;
+        }
+    }
+    Ok(())
+}
+
 impl std::fmt::Display for RuntimeDiagnostic {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Some(location) = self.location {
@@ -95,16 +130,8 @@ impl std::fmt::Display for RuntimeDiagnostic {
             write!(formatter, "{}", self.message)?;
         }
         if !self.stack.is_empty() {
-            write!(formatter, "\nÇağrı izi: ")?;
-            for (index, frame) in self.stack.iter().enumerate() {
-                if index > 0 {
-                    write!(formatter, " <- ")?;
-                }
-                write!(formatter, "{}", frame.function)?;
-                if let Some(location) = frame.location {
-                    write!(formatter, " ({}:{})", location.line, location.column)?;
-                }
-            }
+            writeln!(formatter)?;
+            write_folded_stack(formatter, &self.stack)?;
         }
         Ok(())
     }
@@ -206,6 +233,107 @@ impl HumaError {
     }
 }
 
+/// Kullanıcıya yönelik kaynak alıntılı, sütun işaretçili ve katlanmış çağrı izli
+/// tanı metni üretir. ANSI renk kodları yalnızca `use_color` doğruysa eklenir.
+pub fn format_diagnostic(
+    error: &HumaError,
+    file: Option<&str>,
+    source: Option<&str>,
+    use_color: bool,
+) -> String {
+    let mut out = String::new();
+    let code = error.code();
+    let (message, location, stack) = match error {
+        HumaError::SyntaxError { line, col, message } => (
+            message.as_str(),
+            Some(SourceSpan {
+                line: *line,
+                column: *col,
+            }),
+            &[][..],
+        ),
+        HumaError::RuntimeError(diagnostic) => (
+            diagnostic.message.as_str(),
+            diagnostic.location,
+            diagnostic.stack.as_slice(),
+        ),
+        HumaError::CompileError(message) | HumaError::SerializationError(message) => {
+            (message.as_str(), None, &[][..])
+        }
+        HumaError::IoError(io) => {
+            let label = format!("hata[{code}]");
+            if use_color {
+                out.push_str(&format!("\x1b[1;31m{label}\x1b[0m: {io}"));
+            } else {
+                out.push_str(&format!("{label}: {io}"));
+            }
+            return out;
+        }
+    };
+
+    let header = format!("hata[{code}]");
+    if use_color {
+        out.push_str(&format!("\x1b[1;31m{header}\x1b[0m: {message}"));
+    } else {
+        out.push_str(&format!("{header}: {message}"));
+    }
+
+    if let Some(span) = location {
+        let file_label = file.unwrap_or("<girdi>");
+        let arrow = format!(" --> {file_label}:{}:{}", span.line, span.column);
+        if use_color {
+            out.push_str(&format!("\n\x1b[36m{arrow}\x1b[0m"));
+        } else {
+            out.push_str(&format!("\n{arrow}"));
+        }
+
+        if let Some(src) = source {
+            if span.line >= 1 {
+                if let Some(line_text) = src.lines().nth(span.line - 1) {
+                    let gutter = span.line.to_string().len();
+                    let pad = " ".repeat(gutter);
+                    let mut marker_prefix = String::new();
+                    for ch in line_text.chars().take(span.column.saturating_sub(1)) {
+                        if ch == '\t' {
+                            marker_prefix.push('\t');
+                        } else {
+                            marker_prefix.push(' ');
+                        }
+                    }
+                    let caret = if use_color { "\x1b[1;31m^\x1b[0m" } else { "^" };
+                    let pipe = if use_color { "\x1b[36m|\x1b[0m" } else { "|" };
+                    let lineno = if use_color {
+                        format!("\x1b[36m{:>gutter$}\x1b[0m", span.line)
+                    } else {
+                        format!("{:>gutter$}", span.line)
+                    };
+                    out.push_str(&format!("\n{pad} {pipe}"));
+                    out.push_str(&format!("\n{lineno} {pipe} {line_text}"));
+                    out.push_str(&format!("\n{pad} {pipe} {marker_prefix}{caret}"));
+                }
+            }
+        }
+    }
+
+    if !stack.is_empty() {
+        out.push_str("\nÇağrı izi: ");
+        for (index, (frame, count)) in fold_stack_frames(stack).into_iter().enumerate() {
+            if index > 0 {
+                out.push_str(" <- ");
+            }
+            out.push_str(&frame.function);
+            if let Some(location) = frame.location {
+                out.push_str(&format!(" ({}:{})", location.line, location.column));
+            }
+            if count > 1 {
+                out.push_str(&format!(" × {count}"));
+            }
+        }
+    }
+
+    out
+}
+
 /// Convenience alias used throughout the core crate.
 pub type HumaResult<T> = Result<T, HumaError>;
 
@@ -255,5 +383,50 @@ mod tests {
         let envelope: DiagnosticEnvelope = serde_json::from_str(json).unwrap();
         assert!(envelope.details.is_empty());
         assert!(envelope.causes.is_empty());
+    }
+
+    #[test]
+    fn ardisik_ayni_cerceveler_katlanir() {
+        let frame = StackFrame {
+            function: "f".to_string(),
+            location: Some(SourceSpan { line: 2, column: 4 }),
+        };
+        let outer = StackFrame {
+            function: "ana".to_string(),
+            location: Some(SourceSpan { line: 9, column: 1 }),
+        };
+        let diag = RuntimeDiagnostic {
+            message: "derinlik aşıldı".to_string(),
+            location: Some(SourceSpan { line: 2, column: 4 }),
+            stack: vec![frame.clone(), frame.clone(), frame.clone(), outer],
+        };
+        let text = diag.to_string();
+        assert!(
+            text.contains("Çağrı izi: f (2:4) × 3 <- ana (9:1)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn format_diagnostic_kaynak_alintisi_ve_unicode_isaretci_uretir() {
+        let source = "değer = 10 olsun\nğüşiöç = (1 / 0) olsun";
+        let error = HumaError::RuntimeError(RuntimeDiagnostic {
+            message: "Sıfıra bölme hatası".to_string(),
+            location: Some(SourceSpan {
+                line: 2,
+                column: 11,
+            }),
+            stack: Vec::new(),
+        });
+        let plain = format_diagnostic(&error, Some("ornek.hb"), Some(source), false);
+        assert_eq!(
+            plain,
+            "hata[HUMA-RUNTIME-0001]: Sıfıra bölme hatası\n --> ornek.hb:2:11\n  |\n2 | ğüşiöç = (1 / 0) olsun\n  |           ^"
+        );
+        assert!(!plain.contains("\x1b["));
+
+        let colored = format_diagnostic(&error, Some("ornek.hb"), Some(source), true);
+        assert!(colored.contains("\x1b[1;31m"));
+        assert!(colored.contains("ornek.hb:2:11"));
     }
 }

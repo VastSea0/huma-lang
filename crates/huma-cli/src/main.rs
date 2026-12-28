@@ -18,7 +18,7 @@ mod package_manager;
 use anyhow::anyhow;
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
-use tracing::error;
+use std::io::IsTerminal;
 
 /// Standardised exit codes for CI/CD compatibility.
 pub mod exit_codes {
@@ -334,7 +334,7 @@ fn run(cli: Cli) -> i32 {
     let _capability_guard = match huma_core::capability::install(capability_set) {
         Ok(guard) => guard,
         Err(message) => {
-            error!("{}", message.bright_red());
+            eprintln!("hata: {message}");
             return exit_codes::GENERAL_ERROR;
         }
     };
@@ -494,8 +494,43 @@ fn run(cli: Cli) -> i32 {
                 {
                     eprintln!("{}", tani_json(&e));
                 }
+            } else if e
+                .downcast_ref::<package_manager::BetikCikisKodu>()
+                .is_none()
+            {
+                let use_color =
+                    std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+                if let Some(source_err) = e
+                    .chain()
+                    .find_map(|cause| cause.downcast_ref::<commands::SourceError>())
+                {
+                    eprintln!(
+                        "{}",
+                        huma_core::error::format_diagnostic(
+                            &source_err.error,
+                            Some(&source_err.file),
+                            Some(&source_err.source),
+                            use_color,
+                        )
+                    );
+                } else if let Some(he) = e
+                    .chain()
+                    .find_map(|cause| cause.downcast_ref::<huma_core::HumaError>())
+                {
+                    eprintln!(
+                        "{}",
+                        huma_core::error::format_diagnostic(he, None, None, use_color)
+                    );
+                } else {
+                    let prefix = if use_color {
+                        "hata:".bright_red().bold().to_string()
+                    } else {
+                        "hata:".to_string()
+                    };
+                    eprintln!("{prefix} {e:#}");
+                }
             } else {
-                error!("{}", format!("{:#}", e).bright_red());
+                eprintln!("hata: {e:#}");
             }
             hata_cikis_kodu(&e)
         }
