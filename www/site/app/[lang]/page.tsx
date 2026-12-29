@@ -31,6 +31,7 @@ const SYNTAX_EXAMPLE: L[] = [
   [t("    (a + b)'yi "), kw('döndür')],
   [t('}')],
   [t('')],
+  [t('sonuç = topla('), num('4'), t(', '), num('5'), t(') '), kw('olsun')],
   [t('sonuç > '), num('5'), t(' '), kw('ise'), t(' {')],
   [t('    '), str('"büyük"'), t("'ü "), kw('yazdır')],
   [t('} '), kw('yoksa'), t(' {')],

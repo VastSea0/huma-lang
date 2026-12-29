@@ -31,14 +31,14 @@ export const HOME = {
     sInstall: 'kurulum',
     installNote:
       'Araç zinciri rust-toolchain.toml ile Rust 1.94.1\'e sabitlidir. ' +
-      'Henüz ikili dağıtım yoktur; kaynaktan derleme gerekir.',
+      'İmzalı sürüm etiketlerinde install.sh SHA-256 ve Ed25519 doğrulaması yapar; geliştiriciler kaynaktan derleyebilir.',
     statusCols: ['bileşen', 'durum', 'kapsam'],
     footerLicense: 'hüma — MIT lisansı',
     footerLinks: ['belgeleme', 'dil tanımı', 'değişim günlüğü', 'github'],
     features: [
       {
         name: 'Türkçe sözdizimi',
-        body: 'Anahtar kelimeler Türkçedir: fonksiyon olsun, ise, yoksa, döndür, dene/yakala. ' +
+        body: 'Anahtar kelimeler Türkçedir: fonksiyon olsun, ise, yoksa, her ... için, döndür, dene/yakala. ' +
           'Hal ekleri apostrof sonrası lexer düzeyinde doğrulanır; ünlü uyumu, kaynaştırma ve ünsüz benzeşmesi kontrol edilir.',
       },
       {
@@ -48,8 +48,8 @@ export const HOME = {
       },
       {
         name: 'Açık hata semantiği',
-        body: 'Desteklenen kapsamda hatalar sessizce yutulmaz. VM veya AOT desteklemediği bir yapıyı ' +
-          'sessiz bir varsayılan üretmek yerine derleme aşamasında açıkça reddeder.',
+        body: 'Desteklenen kapsamda hatalar sessizce yutulmaz; hata_fırlat ve dene/yakala ile yapılandırılmış biçimde yönetilir. ' +
+          'VM veya AOT desteklemediği bir yapıyı derleme aşamasında açıkça reddeder.',
       },
       {
         name: 'Nesilsel çöp toplayıcı',
@@ -64,6 +64,7 @@ export const HOME = {
       ['ise / yoksa', 'koşullu dallanma'],
       ['olduğu sürece', 'while döngüsü'],
       ["N'den M'e kadar", 'aralık döngüsü (her iki uç dahil)'],
+      ['her … için', 'koleksiyon yineleme döngüsü'],
       ['dene / yakala', 'hata yönetimi'],
       ['sınıf olsun', 'sınıf tanımı'],
       ['kendisi', 'sınıf içi self referansı'],
@@ -73,18 +74,18 @@ export const HOME = {
     ],
     statusRows: [
       { name: 'Yorumlayıcı', tag: 'stable', label: 'kararlı', scope: 'Fonksiyon, özyineleme, sınıf, liste/sözlük, modül, döngü, dene/yakala' },
-      { name: 'Bytecode VM', tag: 'partial', label: 'kısmi', scope: 'Frame/closure, koleksiyonlar, kontrol akışı — desteklenmeyen yapı açıkça reddedilir' },
+      { name: 'Bytecode VM', tag: 'partial', label: 'kısmi', scope: '.hbc v5 — fonksiyon, closure, sınıf/nesne, koleksiyon okuma/yazma, liste ekle/çıkar, döngüler (her … için, devam, kır), dene/yakala; modül yükleme açıkça reddedilir' },
       { name: 'Cranelift AOT', tag: 'experimental', label: 'deneysel', scope: 'Sayısal ifadeler ve temel kontrol akışı; metin/modül/sınıf reddedilir' },
-      { name: 'LSP', tag: 'partial', label: 'kısmi', scope: 'Ayrıştırıcı tanıları, tamamlama, hover, tanıma git' },
+      { name: 'LSP', tag: 'partial', label: 'kısmi', scope: 'Ayrıştırıcı tanıları, tamamlama, hover, tanıma git, belge sembolleri, referans bulma' },
       { name: 'HMI', tag: 'stable', label: 'kararlı', scope: 'Süreç dışı sınır, imza/etki/hata kataloğu, uyumluluk denetimi' },
       { name: 'Heap / GC', tag: 'stable', label: 'kararlı', scope: 'Gc tutamaçları, genç nesil + yazma bariyeri, major çevrim, isolate heap' },
-      { name: 'Alan kütüphaneleri', tag: 'experimental', label: 'deneysel', scope: 'Çekirdek kabulünün parçası değil, değişebilir veya kaldırılabilir' },
+      { name: 'Alan adaptörleri', tag: 'experimental', label: 'deneysel', scope: 'İsteğe bağlı yetenek kapılı adaptörler (dosya, ağ, süreç, SQLite, HMI); AI/GUI çalışma alanından kaldırıldı' },
     ],
     installSteps: [
       { label: '# depoyu klonla', cmd: 'git clone https://github.com/VastSea0/huma-lang.git && cd huma-lang' },
       { label: '# derle', cmd: 'cargo build --release --locked' },
-      { label: '# doğrula', cmd: './target/release/huma --version' },
-      { label: '# test suite', cmd: 'cargo test --workspace --all-targets --locked' },
+      { label: '# doğrudan çalıştır', cmd: './target/release/huma -e \'"Merhaba, Hüma!"\'\'\'ı yazdır\'' },
+      { label: '# etkileşimli kabuk ve araçlar', cmd: './target/release/huma repl  # veya: kontrol / biçimle' },
     ],
   },
 
@@ -102,14 +103,14 @@ export const HOME = {
     sInstall: 'installation',
     installNote:
       'The toolchain is pinned to Rust 1.94.1 via rust-toolchain.toml. ' +
-      'No binary releases yet — build from source.',
+      'For signed release tags, install.sh verifies SHA-256 and Ed25519; developers can build from source.',
     statusCols: ['component', 'status', 'scope'],
     footerLicense: 'hüma — MIT license',
     footerLinks: ['docs', 'language spec', 'changelog', 'github'],
     features: [
       {
         name: 'Turkish syntax',
-        body: 'Keywords are Turkish: fonksiyon olsun, ise, yoksa, döndür, dene/yakala. ' +
+        body: 'Keywords are Turkish: fonksiyon olsun, ise, yoksa, her ... için, döndür, dene/yakala. ' +
           'Grammatical suffixes after the apostrophe are validated at the lexer level — vowel harmony, consonant assimilation and lenition are checked.',
       },
       {
@@ -119,8 +120,8 @@ export const HOME = {
       },
       {
         name: 'Explicit error semantics',
-        body: 'Within the supported scope, errors are never silently swallowed. If the VM or AOT backend ' +
-          'encounters an unsupported construct, it rejects it outright at compile time rather than producing a silent default.',
+        body: 'Within the supported scope, errors are never silently swallowed and are handled with hata_fırlat and dene/yakala. ' +
+          'If the VM or AOT backend encounters an unsupported construct, it rejects it outright at compile time.',
       },
       {
         name: 'Generational garbage collector',
@@ -135,6 +136,7 @@ export const HOME = {
       ['ise / yoksa', 'conditional branching'],
       ['olduğu sürece', 'while loop'],
       ["N'den M'e kadar", 'range loop (both ends inclusive)'],
+      ['her … için', 'collection iteration loop'],
       ['dene / yakala', 'error handling'],
       ['sınıf olsun', 'class definition'],
       ['kendisi', 'self reference inside classes'],
@@ -144,18 +146,18 @@ export const HOME = {
     ],
     statusRows: [
       { name: 'Interpreter', tag: 'stable', label: 'stable', scope: 'Functions, recursion, classes, list/dict, modules, loops, try/catch' },
-      { name: 'Bytecode VM', tag: 'partial', label: 'partial', scope: 'Frame/closure, collections, control flow — unsupported constructs are explicitly rejected' },
+      { name: 'Bytecode VM', tag: 'partial', label: 'partial', scope: '.hbc v5 — functions, closures, classes/objects, collection read/write, list append/remove, loops (incl. her … için, devam, kır), try/catch; module loading rejected explicitly' },
       { name: 'Cranelift AOT', tag: 'experimental', label: 'experimental', scope: 'Numeric expressions and basic control flow; strings/modules/classes rejected' },
-      { name: 'LSP', tag: 'partial', label: 'partial', scope: 'Parser diagnostics, completion, hover, go-to-definition' },
+      { name: 'LSP', tag: 'partial', label: 'partial', scope: 'Parser diagnostics, completion, hover, go-to-definition, document symbols, find references' },
       { name: 'HMI', tag: 'stable', label: 'stable', scope: 'Out-of-process boundary, signature/effect/error catalogue, compat checks' },
       { name: 'Heap / GC', tag: 'stable', label: 'stable', scope: 'Gc handles, young-gen + write barrier, major cycle, isolate heap' },
-      { name: 'Domain libraries', tag: 'experimental', label: 'experimental', scope: 'Not part of core acceptance criteria, subject to change or removal' },
+      { name: 'Domain adapters', tag: 'experimental', label: 'experimental', scope: 'Optional capability-gated adapters (file, net, process, SQLite, HMI); AI/GUI removed from workspace' },
     ],
     installSteps: [
       { label: '# clone the repo', cmd: 'git clone https://github.com/VastSea0/huma-lang.git && cd huma-lang' },
       { label: '# build', cmd: 'cargo build --release --locked' },
-      { label: '# verify', cmd: './target/release/huma --version' },
-      { label: '# run tests', cmd: 'cargo test --workspace --all-targets --locked' },
+      { label: '# run directly', cmd: './target/release/huma -e \'"Merhaba, Hüma!"\'\'\'ı yazdır\'' },
+      { label: '# REPL and tooling', cmd: './target/release/huma repl  # or: kontrol / biçimle' },
     ],
   },
 } as const;
@@ -178,7 +180,7 @@ export const DOCS = {
       { id: 'siniflar',     title: '8. Sınıflar' },
       { id: 'hatalar',      title: '9. Hata yönetimi' },
       { id: 'moduller',     title: '10. Modüller' },
-      { id: 'guvenlik',     title: '11. Güvenlik modeli' },
+      { id: 'guvenlik',     title: '11. Güvenlik ve CLI' },
       { id: 'sinirlar',     title: '12. Kaynak sınırları' },
     ],
   },
@@ -196,7 +198,7 @@ export const DOCS = {
       { id: 'siniflar',     title: '8. Classes' },
       { id: 'hatalar',      title: '9. Error handling' },
       { id: 'moduller',     title: '10. Modules' },
-      { id: 'guvenlik',     title: '11. Security model' },
+      { id: 'guvenlik',     title: '11. Security & CLI' },
       { id: 'sinirlar',     title: '12. Resource limits' },
     ],
   },
@@ -212,9 +214,9 @@ export const EXAMPLES_META = {
     items: [
       { name: 'Fibonacci', desc: 'Özyinelemeli fibonacci hesabı ve while döngüsüyle seri çıktısı.', concepts: ['fonksiyon', 'özyineleme', 'olduğu sürece', 'koşul'] },
       { name: 'Sayaç sınıfı', desc: 'Alan ve metot içeren basit bir sınıf. kendisi ile öz-referans.', concepts: ['sınıf', 'kendisi', 'metot', 'alan'] },
-      { name: 'Hata yönetimi', desc: 'dene/yakala ile çalışma zamanı hatalarını yakalama.', concepts: ['dene', 'yakala', 'hata yayılımı'] },
+      { name: 'Hata yönetimi', desc: 'hata_fırlat ve dene/yakala ile çalışma zamanı hatalarını üretme ve yakalama.', concepts: ['hata_fırlat', 'dene', 'yakala', 'hata yayılımı'] },
       { name: 'Modül sistemi', desc: 'Bir modül dosyasından fonksiyon dışa aktarma ve takma adla yükleme.', concepts: ['yükle', 'dışa aktar', 'olarak'] },
-      { name: 'Liste işlemleri', desc: 'Liste oluşturma, ekleme, indeksleme ve Türkçe sözdizimi ile erişim.', concepts: ["liste", "ekle", "çıkar", "'nin uzunluğu"] },
+      { name: 'Liste işlemleri', desc: 'Liste oluşturma, ekleme ve her ... için ile yineleme.', concepts: ['liste', 'ekle', 'her … için', "'nin uzunluğu"] },
     ],
   },
   en: {
@@ -223,9 +225,9 @@ export const EXAMPLES_META = {
     items: [
       { name: 'Fibonacci', desc: 'Recursive fibonacci computation and series output with a while loop.', concepts: ['function', 'recursion', 'while loop', 'condition'] },
       { name: 'Counter class', desc: 'A simple class with a field and a method. Self-reference with kendisi.', concepts: ['class', 'kendisi (self)', 'method', 'field'] },
-      { name: 'Error handling', desc: 'Catching runtime errors with dene/yakala (try/catch).', concepts: ['dene (try)', 'yakala (catch)', 'error propagation'] },
+      { name: 'Error handling', desc: 'Raising and catching runtime errors with hata_fırlat and dene/yakala.', concepts: ['hata_fırlat', 'dene (try)', 'yakala (catch)', 'error propagation'] },
       { name: 'Module system', desc: 'Exporting a function from a module file and loading it with an alias.', concepts: ['yükle (import)', 'dışa aktar (export)', 'alias'] },
-      { name: 'List operations', desc: 'Creating, appending, indexing, and iterating over lists with Turkish syntax.', concepts: ['list', 'append', 'remove', 'length'] },
+      { name: 'List operations', desc: 'Creating, appending to, and iterating over lists with her ... için.', concepts: ['list', 'append', 'her … için', 'length'] },
     ],
   },
 } as const;

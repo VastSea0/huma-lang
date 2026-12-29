@@ -31,9 +31,9 @@ const CODE: Record<string, L[]> = {
   ],
   ekler: [
     [t("değer'i "), kw('yazdır')],
-    [t("metin'i "), kw('döndür')],
-    [t("1'den 5'e "), kw('kadar')],
-    [t("dizi'nin uzunluğu")],
+    [fn_('metin_dön'), t(' '), kw('fonksiyon olsun'), t(' { '), str('"örnek"'), t("'i "), kw('döndür'), t(' }')],
+    [t("i = 1'den 5'e "), kw('kadar'), t(" { i'yi "), kw('yazdır'), t(' }')],
+    [t("dizi'nin uzunluğu'nu "), kw('yazdır')],
   ],
   kosullar: [
     [t('x > '), num('0'), t(' '), kw('ve'), t(' x < '), num('10'), t(' '), kw('ise'), t(' {')],
@@ -52,6 +52,10 @@ const CODE: Record<string, L[]> = {
     [t('')],
     [t("j = 1'den 5'e "), kw('kadar'), t(' {')],
     [t("    j'yi "), kw('yazdır')],
+    [t('}')],
+    [t('')],
+    [kw('her'), t(' öğe ['), str('"a"'), t(', '), str('"b"'), t(', '), str('"c"'), t('] '), kw('için'), t(' {')],
+    [t("    öğe'yi "), kw('yazdır')],
     [t('}')],
   ],
   fonksiyonlar: [
@@ -76,7 +80,7 @@ const CODE: Record<string, L[]> = {
   ],
   hatalar: [
     [kw('dene'), t(' {')],
-    [t('    '), num('10'), t(' / '), num('0'), t("'ı "), kw('yazdır')],
+    [t('    '), fn_('hata_fırlat'), t('('), str('"Geçersiz değer"'), t(')')],
     [t('} '), kw('yakala'), t(' hata {')],
     [t("    hata'yı "), kw('yazdır')],
     [t('}')],
@@ -91,9 +95,11 @@ const CODE: Record<string, L[]> = {
     [t('hesap.topla('), num('2'), t(', '), num('3'), t(")'ü "), kw('yazdır')],
   ],
   guvenlik: [
+    [t('huma uygulama.hb')],
+    [t('huma -e \'"Merhaba, Hüma!"\'\'\'ı yazdır\'')],
+    [t('huma repl')],
+    [t('huma kontrol . && huma biçimle --kontrol .')],
     [t('huma run uygulama.hb --izin dosya-okuma --izin ağ-istemci')],
-    [cm('# veya huma.json içindeki betikle:')],
-    [t('huma paket run veri')],
   ],
 };
 
@@ -158,7 +164,7 @@ function TrSections() {
       <div id="donguler" className={s.docSection}>
         <h2>6. Döngüler</h2>
         <div className={s.codeWrap}><CodeBlock filename="dongu.hb" lines={CODE.donguler} /></div>
-        <p>Aralık döngüsünde her iki uç dahildir. <code>devam</code> ve <code>kır</code> yalnızca döngü içinde geçerlidir.</p>
+        <p>Aralık döngüsünde her iki uç dahildir. <code>her öğe kaynak için</code> listeler ve metinler üzerinde yineler. <code>devam</code> ve <code>kır</code> yalnızca döngü içinde geçerlidir.</p>
       </div>
 
       <div id="fonksiyonlar" className={s.docSection}>
@@ -177,18 +183,19 @@ function TrSections() {
       <div id="hatalar" className={s.docSection}>
         <h2>9. Hata yönetimi</h2>
         <div className={s.codeWrap}><CodeBlock filename="hata.hb" lines={CODE.hatalar} /></div>
-        <p>Tanımsız ad, tip uyuşmazlığı, sıfıra bölme, sınır dışı indeks, çağrılamayan değer ve bulunamayan modül hata olarak yayılır.</p>
+        <p><code>hata_fırlat(mesaj)</code> ile açık çalışma zamanı hatası üretilir. Tanımsız ad, tip uyuşmazlığı, sıfıra bölme, sınır dışı indeks, çağrılamayan değer ve bulunamayan modül hata olarak yayılır.</p>
       </div>
 
       <div id="moduller" className={s.docSection}>
         <h2>10. Modüller</h2>
         <div className={s.codeWrap}><CodeBlock filename="modul.hb" lines={CODE.moduller} /></div>
-        <p>Arama sırası: mevcut dizin → <code>lib/</code> → <code>huma_modulleri/</code> → yüklenen modülün dizini. Aynı çözülmüş modül bir örnekte bir kez yüklenir; döngüsel yükleme açık hata verir.</p>
+        <p>Arama sırası: gömülü <code>lib/</code> → mevcut dizin → <code>lib/</code> → <code>huma_modulleri/</code> → yüklenen modülün dizini. Aynı çözülmüş modül bir örnekte bir kez yüklenir; döngüsel yükleme açık hata verir.</p>
       </div>
 
       <div id="guvenlik" className={s.docSection}>
-        <h2>11. Güvenlik modeli</h2>
+        <h2>11. Güvenlik modeli ve CLI</h2>
         <div className={s.codeWrap}><CodeBlock filename="terminal" lines={CODE.guvenlik} /></div>
+        <p>Dosyalar doğrudan <code>huma &lt;dosya.hb&gt;</code>, satır içi kod <code>huma -e</code>, etkileşimli oturum <code>huma repl</code>, sözdizimi denetimi <code>huma kontrol</code> ve biçimlendirme <code>huma biçimle</code> ile yürütülür.</p>
         <p>Dosya okuma/yazma, ağ, süreç, FFI ve veritabanı yetenekleri varsayılan olarak kapalıdır. <code>--tüm-izinler</code> yalnızca güvenilen kod içindir.</p>
         <p>Native kütüphanelerin varsayılan yolu süreç dışı HMI&apos;dır. FFI yalnızca <code>f64()</code>, <code>f64(f64)</code> ve <code>f64(f64,f64)</code> imzalarını kabul eder.</p>
       </div>
@@ -264,7 +271,7 @@ function EnSections() {
       <div id="donguler" className={s.docSection}>
         <h2>6. Loops</h2>
         <div className={s.codeWrap}><CodeBlock filename="loops.hb" lines={CODE.donguler} /></div>
-        <p>Range loops are inclusive on both ends. <code>devam</code> and <code>kır</code> are only valid inside loops.</p>
+        <p>Range loops are inclusive on both ends. <code>her öğe kaynak için</code> iterates over lists and strings. <code>devam</code> and <code>kır</code> are only valid inside loops.</p>
       </div>
 
       <div id="fonksiyonlar" className={s.docSection}>
@@ -283,18 +290,19 @@ function EnSections() {
       <div id="hatalar" className={s.docSection}>
         <h2>9. Error handling</h2>
         <div className={s.codeWrap}><CodeBlock filename="errors.hb" lines={CODE.hatalar} /></div>
-        <p>Undefined names, type mismatches, division by zero, out-of-bounds indexing, uncallable values, and missing modules all propagate as errors.</p>
+        <p><code>hata_fırlat(message)</code> raises an explicit runtime error. Undefined names, type mismatches, division by zero, out-of-bounds indexing, uncallable values, and missing modules all propagate as errors.</p>
       </div>
 
       <div id="moduller" className={s.docSection}>
         <h2>10. Modules</h2>
         <div className={s.codeWrap}><CodeBlock filename="modules.hb" lines={CODE.moduller} /></div>
-        <p>Search order: current directory → <code>lib/</code> → <code>huma_modulleri/</code> → the loading module&apos;s directory. The same resolved module is loaded only once per instance; circular loading is an explicit error.</p>
+        <p>Search order: embedded <code>lib/</code> → current directory → <code>lib/</code> → <code>huma_modulleri/</code> → the loading module&apos;s directory. The same resolved module is loaded only once per instance; circular loading is an explicit error.</p>
       </div>
 
       <div id="guvenlik" className={s.docSection}>
-        <h2>11. Security model</h2>
+        <h2>11. Security model &amp; CLI</h2>
         <div className={s.codeWrap}><CodeBlock filename="terminal" lines={CODE.guvenlik} /></div>
+        <p>Run files directly with <code>huma &lt;file.hb&gt;</code>, inline code with <code>huma -e</code>, interactive sessions with <code>huma repl</code>, syntax checks with <code>huma kontrol</code>, and formatting with <code>huma biçimle</code>.</p>
         <p>File I/O, networking, process spawning, FFI, and database capabilities are off by default. <code>--tüm-izinler</code> is for trusted code only and does not provide OS sandboxing.</p>
         <p>The default path for native libraries is the out-of-process HMI. In-process narrow FFI requires <code>--güvenilir-süreç-içi-ffi</code>. FFI only accepts <code>f64()</code>, <code>f64(f64)</code>, and <code>f64(f64,f64)</code> signatures.</p>
       </div>
