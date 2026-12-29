@@ -83,6 +83,10 @@ pub mod error {
     pub use huma_syntax::error::*;
 }
 
+pub mod formatter {
+    pub use huma_syntax::formatter::*;
+}
+
 pub mod bytecode {
     pub use huma_bytecode::*;
 }

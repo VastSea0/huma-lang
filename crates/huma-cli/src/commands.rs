@@ -862,3 +862,176 @@ fn execute_source(source: &str, interp: &mut Yorumlayici) -> huma_core::HumaResu
     interp.yorumla_kontrollu(program)?;
     Ok(())
 }
+
+/// Dosya veya dizin altındaki `.hb` kaynak dosyalarını belirlenimli sırayla toplar.
+fn collect_hb_files(root: &Path) -> Result<Vec<PathBuf>> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
+        if depth > 32 {
+            anyhow::bail!("Kaynak keşfi azami derinliği (32) aştı.");
+        }
+        if out.len() > MAX_TEST_FILES {
+            anyhow::bail!("Kaynak dosyası sayısı {} sınırını aşıyor.", MAX_TEST_FILES);
+        }
+        let metadata = std::fs::symlink_metadata(dir)
+            .with_context(|| format!("Yol incelenemedi: {}", dir.display()))?;
+        if metadata.file_type().is_symlink() {
+            anyhow::bail!(
+                "Kaynak keşfinde sembolik bağlantı reddedildi: {}",
+                dir.display()
+            );
+        }
+        if metadata.is_file() {
+            out.push(dir.to_path_buf());
+            return Ok(());
+        }
+        if !metadata.is_dir() {
+            return Ok(());
+        }
+        for entry in
+            std::fs::read_dir(dir).with_context(|| format!("Dizin okunamadı: {}", dir.display()))?
+        {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name();
+            if file_type.is_dir() {
+                if matches!(name.to_str(), Some(".git" | "target" | "huma_modulleri")) {
+                    continue;
+                }
+                walk(&path, out, depth + 1)?;
+            } else if file_type.is_file()
+                && path.extension().and_then(|ext| ext.to_str()) == Some("hb")
+            {
+                out.push(path);
+                if out.len() > MAX_TEST_FILES {
+                    anyhow::bail!("Kaynak dosyası sayısı {} sınırını aşıyor.", MAX_TEST_FILES);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    if !root.exists() {
+        anyhow::bail!("Dosya veya dizin bulunamadı: {}", root.display());
+    }
+    let mut files = Vec::new();
+    walk(root, &mut files, 0)?;
+    files.sort();
+    Ok(files)
+}
+
+/// Verilen `.hb` dosyasında veya dizindeki tüm `.hb` dosyalarında sözcük ve
+/// sözdizimi denetimi yapar.
+pub fn check_path(target: &str) -> Result<()> {
+    let files = collect_hb_files(Path::new(target))?;
+    if files.is_empty() {
+        println!("Denetlenecek .hb dosyası bulunamadı: {target}");
+        return Ok(());
+    }
+    let use_color =
+        std::io::IsTerminal::is_terminal(&io::stderr()) && std::env::var_os("NO_COLOR").is_none();
+    let mut failed_files = 0usize;
+    let mut first_single_error: Option<anyhow::Error> = None;
+
+    for file in &files {
+        let file_str = file.display().to_string();
+        let source = huma_compiler::pipeline::read_source_file(&file_str)
+            .with_context(|| format!("Kaynak dosyası okunamadı: {file_str}"))?;
+        let mut parser = Parser::new(Lexer::new(&source));
+        let (_program, diagnostics) = parser.parse_program_with_diagnostics();
+        if !diagnostics.is_empty() {
+            failed_files += 1;
+            if files.len() == 1 && diagnostics.len() == 1 {
+                if let Some(error) = diagnostics.into_iter().next() {
+                    first_single_error = Some(wrap_source_error(error, &file_str, &source));
+                }
+            } else {
+                for error in diagnostics {
+                    eprintln!(
+                        "{}",
+                        huma_core::error::format_diagnostic(
+                            &error,
+                            Some(&file_str),
+                            Some(&source),
+                            use_color,
+                        )
+                    );
+                }
+            }
+        }
+    }
+
+    if let Some(error) = first_single_error {
+        return Err(error);
+    }
+    if failed_files > 0 {
+        anyhow::bail!(
+            "{} dosyada sözdizimi hatası bulundu ({} dosya denetlendi).",
+            failed_files,
+            files.len()
+        );
+    }
+    println!("{} dosya denetlendi, sözdizimi hatası yok.", files.len());
+    Ok(())
+}
+
+/// Verilen `.hb` dosyasını veya dizindeki tüm `.hb` dosyalarını biçimlendirir.
+pub fn format_path(target: &str, check_only: bool, to_stdout: bool) -> Result<()> {
+    let root = Path::new(target);
+    if to_stdout {
+        if !root.is_file() {
+            anyhow::bail!("'--stdout' yalnızca tek bir dosya ile kullanılabilir: {target}");
+        }
+        let source = huma_compiler::pipeline::read_source_file(target)
+            .with_context(|| format!("Kaynak dosyası okunamadı: {target}"))?;
+        let formatted = huma_core::formatter::bicimle(&source)
+            .map_err(|error| wrap_source_error(error, target, &source))?;
+        print!("{formatted}");
+        return Ok(());
+    }
+
+    let files = collect_hb_files(root)?;
+    if files.is_empty() {
+        println!("Biçimlendirilecek .hb dosyası bulunamadı: {target}");
+        return Ok(());
+    }
+
+    let mut needs_format = Vec::new();
+    let mut updated_count = 0usize;
+    for file in &files {
+        let file_str = file.display().to_string();
+        let source = huma_compiler::pipeline::read_source_file(&file_str)
+            .with_context(|| format!("Kaynak dosyası okunamadı: {file_str}"))?;
+        let formatted = huma_core::formatter::bicimle(&source)
+            .map_err(|error| wrap_source_error(error, &file_str, &source))?;
+        if formatted != source {
+            if check_only {
+                needs_format.push(file_str);
+            } else {
+                std::fs::write(file, formatted)
+                    .with_context(|| format!("Biçimlenmiş dosya yazılamadı: {file_str}"))?;
+                updated_count += 1;
+            }
+        }
+    }
+
+    if check_only {
+        if !needs_format.is_empty() {
+            for file in &needs_format {
+                eprintln!("Biçimlendirme gerekiyor: {file}");
+            }
+            anyhow::bail!("{} dosya biçim standardına uymuyor.", needs_format.len());
+        }
+        println!("{} dosya biçim standardına uygun.", files.len());
+    } else {
+        println!(
+            "{} dosya incelendi, {} dosya güncellendi.",
+            files.len(),
+            updated_count
+        );
+    }
+    Ok(())
+}

@@ -172,6 +172,28 @@ enum Commands {
         target: Option<String>,
     },
 
+    /// Kaynak dosyalarında sözcük ve sözdizimi denetimi yapar
+    #[command(alias = "check")]
+    Kontrol {
+        /// Denetlenecek .hb dosyası veya dizin yolu
+        yol: String,
+    },
+
+    /// Hüma kaynak dosyalarını yorumları koruyarak biçimlendirir
+    #[command(name = "biçimle", alias = "bicimle", alias = "fmt")]
+    Bicimle {
+        /// Biçimlendirilecek .hb dosyası veya dizin yolu
+        yol: String,
+
+        /// Dosyaları değiştirmeden biçim uygunluğunu denetle
+        #[arg(long = "kontrol", alias = "check")]
+        check: bool,
+
+        /// Tek dosyanın biçimlenmiş çıktısını standart çıktıya yaz
+        #[arg(long = "stdout")]
+        stdout: bool,
+    },
+
     /// Paket yöneticisi (yerel kütüphane kurma, silme ve doğrulama)
     #[command(alias = "package")]
     Paket {
@@ -411,6 +433,10 @@ fn run(cli: Cli) -> i32 {
         Some(Commands::Repl) => commands::start_repl(trusted_in_process_ffi),
 
         Some(Commands::Test { target }) => commands::run_tests(target.as_deref()),
+        Some(Commands::Kontrol { yol }) => commands::check_path(&yol),
+        Some(Commands::Bicimle { yol, check, stdout }) => {
+            commands::format_path(&yol, check, stdout)
+        }
         Some(Commands::Paket { action }) => match action {
             PackageAction::Kur { name, trusted } => {
                 package_manager::install_package(name.as_deref(), trusted)
