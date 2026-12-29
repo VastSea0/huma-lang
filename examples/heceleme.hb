@@ -37,7 +37,7 @@ hecele fonksiyon olsun kelime alsın {
             parca = parca + kelime[j] olsun
             j = j + 1 olsun
         }
-        
+
         heceler'e [parca]'yı ekle
         bas = kesme_noktası olsun
         k = k + 1 olsun
@@ -51,7 +51,7 @@ hecele fonksiyon olsun kelime alsın {
         j = j + 1 olsun
     }
     heceler'e [son_parca]'yı ekle
-    
+
     heceler'i döndür
 }
 

@@ -1,0 +1,15 @@
+{
+  "aciklama": "SQLite ile parametreli sorgu kullanan not yöneticisi örneği.",
+  "ad": "sqlite_notlar",
+  "bagimliliklar": {
+    "huma_sqlite": "^2.0.0"
+  },
+  "betikler": {
+    "baslat": "huma run notlar.hb --izin veritabanı",
+    "test": "huma test tests --izin veritabanı"
+  },
+  "giris": "notlar.hb",
+  "huma_surum": ">=0.6.0",
+  "surum": "0.1.0",
+  "yazar": "Hüma"
+}

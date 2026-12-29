@@ -437,7 +437,7 @@ fn repl_needs_more_input(source: &str) -> bool {
 /// Test file matching:
 /// - `*_test.hb`
 /// - OR any `.hb` file under a `tests/` directory
-pub fn run_tests(target: Option<&str>) -> Result<()> {
+pub fn run_tests(target: Option<&str>, capability_args: &[String]) -> Result<()> {
     let root = match target {
         Some(t) => PathBuf::from(t),
         None => {
@@ -491,7 +491,7 @@ pub fn run_tests(target: Option<&str>) -> Result<()> {
         );
         io::stdout().flush().ok();
 
-        match run_test_file(file) {
+        match run_test_file(file, capability_args) {
             Ok(TestOutcome::Passed { failed_tests }) => {
                 if failed_tests > 0 {
                     failed_files += 1;
@@ -551,7 +551,7 @@ enum TestOutcome {
     Unknown,
 }
 
-fn run_test_file(path: &Path) -> Result<TestOutcome> {
+fn run_test_file(path: &Path, capability_args: &[String]) -> Result<TestOutcome> {
     fn read_pipe_limited<R: Read>(pipe: R, name: &str) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         pipe.take((MAX_TEST_OUTPUT_BYTES as u64) + 1)
@@ -586,6 +586,7 @@ fn run_test_file(path: &Path) -> Result<TestOutcome> {
         command.current_dir(root);
     }
     command.arg("run");
+    command.args(capability_args);
     if expected_error.is_some() {
         command.arg("--json");
     }
@@ -791,6 +792,10 @@ fn collect_test_files(root: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
                 );
             }
             if file_type.is_dir() {
+                let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                if matches!(name, "huma_modulleri" | "target" | ".git" | "node_modules") {
+                    continue;
+                }
                 collect(&path, out, depth + 1)?;
             } else if file_type.is_file() && is_test_file(&path) {
                 out.push(path);
@@ -812,6 +817,10 @@ fn is_test_file(path: &Path) -> bool {
 
     let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
     if file_name.ends_with("_test.hb") {
+        return true;
+    }
+
+    if path.with_extension("beklenen").is_file() || path.with_extension("hata").is_file() {
         return true;
     }
 

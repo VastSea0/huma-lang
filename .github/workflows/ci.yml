@@ -101,11 +101,15 @@ jobs:
             (cd "$(dirname "$manifest")" && HUMA_PAKET_KAYNAK_DIZINI="$GITHUB_WORKSPACE/huma_modulleri" "$GITHUB_WORKSPACE/target/debug/huma" kur --güvenilir)
           done
 
-      - name: Check example syntax
-        run: cargo run --locked -p huma-cli -- kontrol examples
+      - name: Check example syntax and formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked -p huma-cli -- kontrol examples
+          cargo run --locked -p huma-cli -- biçimle --kontrol examples
 
       - name: Run Hüma example smoke tests
-        run: cargo run --locked -p huma-cli -- test examples
+        run: cargo run --locked -p huma-cli -- test examples --izin veritabanı
 
       - name: Verify tooling scripts and VS Code extension
         shell: bash

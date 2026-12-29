@@ -1,0 +1,9 @@
+{
+  "paketler": {
+    "huma_sqlite": {
+      "hash": "2e2ef350d8e7a07b2fea75a294c4ba5217fd138c9e6224ba081773b192b37306",
+      "kaynak": "yerel-imzasız-güvenilir",
+      "surum": "2.0.0"
+    }
+  }
+}

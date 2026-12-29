@@ -87,3 +87,49 @@ fn bicimle_stdout_kontrol_ve_yerinde_yazma_calisir() {
         .unwrap();
     assert!(check_ok.status.success(), "{check_ok:?}");
 }
+
+#[test]
+fn test_komutu_beklenen_dosyalarini_bulur_ve_huma_modullerini_atlar() {
+    let dir = TempDir::new("huma_test_discovery");
+    let sample = dir.0.join("ornek.hb");
+    let expected = dir.0.join("ornek.beklenen");
+    fs::write(&sample, "\"merhaba\"'yı yazdır\n").unwrap();
+    fs::write(&expected, "merhaba\n").unwrap();
+
+    let vendor_dir = dir.0.join("huma_modulleri").join("sahte_paket");
+    fs::create_dir_all(&vendor_dir).unwrap();
+    fs::write(vendor_dir.join("bozuk_test.hb"), "bilinmeyen()\n").unwrap();
+
+    let output = Command::new(huma_bin())
+        .args(["test", dir.0.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}\n{output:?}");
+    assert!(stdout.contains("ornek.hb"), "{stdout}");
+    assert!(!stdout.contains("bozuk_test.hb"), "{stdout}");
+    assert!(stdout.contains("Toplam Dosya: 1"), "{stdout}");
+}
+
+#[test]
+fn test_komutu_yetenek_bayraklarini_alt_surece_iletir() {
+    let dir = TempDir::new("huma_test_caps");
+    let db_test = dir.0.join("sqlite_test.hb");
+    fs::write(
+        &db_test,
+        "id = dahili_sql_bağlan(\":memory:\") olsun\ndahili_sql_kapat(id)\n",
+    )
+    .unwrap();
+
+    let denied = Command::new(huma_bin())
+        .args(["test", db_test.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!denied.status.success(), "{denied:?}");
+
+    let allowed = Command::new(huma_bin())
+        .args(["test", db_test.to_str().unwrap(), "--izin", "veritabanı"])
+        .output()
+        .unwrap();
+    assert!(allowed.status.success(), "{allowed:?}");
+}

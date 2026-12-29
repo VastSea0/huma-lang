@@ -1,5 +1,5 @@
 {
-  "aciklama": "Yeni bir Hüma projesi.",
+  "aciklama": "HTTP sunucusu ve JSON dosyası kullanan görev listesi uygulaması.",
   "ad": "huma_todo_sunucu",
   "bagimliliklar": {
     "huma_sunucu": "^1.0.0"
@@ -8,7 +8,7 @@
     "baslat": "huma run huma_todo_sunucu.hb --izin ağ-sunucu --izin dosya-okuma --izin dosya-yazma"
   },
   "giris": "huma_todo_sunucu.hb",
-  "huma_surum": ">=0.4.0",
+  "huma_surum": ">=0.6.0",
   "surum": "0.1.0",
-  "yazar": "Geliştirici"
+  "yazar": "Hüma"
 }

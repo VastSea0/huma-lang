@@ -28,11 +28,11 @@ sunucu.gönder("/api/ekle", fonksiyon olsun istek, cevap alsın {
     yeni = metinden_nesneye(istek.gövde) olsun
     yeni.id = zaman() olsun // Basit ID üretimi
     yeni.tamamlandı = 0 olsun
-    
+
     mevcut = durum["gorevler"] olsun
     mevcut'a [yeni]'yi ekle
     verileri_kaydet()
-    
+
     r = metinden_nesneye("{}") olsun
     r.durum = "başarılı" olsun
     r.gorev = yeni olsun
@@ -43,24 +43,18 @@ sunucu.gönder("/api/ekle", fonksiyon olsun istek, cevap alsın {
 sunucu.gönder("/api/sil", fonksiyon olsun istek, cevap alsın {
     body = metinden_nesneye(istek.gövde) olsun
     sil_id = body.id olsun
-    
+
     gorevler = durum["gorevler"] olsun
     yeni_list = [] olsun
-    i = 0 olsun
-    uz = gorevler'in uzunluğu olsun
-    
-    i < uz olduğu sürece {
-        g = gorevler[i] olsun
-        g_id = g.id olsun
-        g_id != sil_id ise {
+    her g gorevler için {
+        g.id != sil_id ise {
             yeni_list'e [g]'yi ekle
         }
-        i = i + 1 olsun
     }
-    
+
     durum["gorevler"] = yeni_list olsun
     verileri_kaydet()
-    
+
     r = metinden_nesneye("{}") olsun
     r.durum = "başarılı" olsun
     cevap.json(r)

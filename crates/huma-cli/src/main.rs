@@ -93,6 +93,20 @@ enum CapabilityArg {
     Database,
 }
 
+impl CapabilityArg {
+    fn as_cli_flag(self) -> &'static str {
+        match self {
+            Self::FileRead => "dosya-okuma",
+            Self::FileWrite => "dosya-yazma",
+            Self::NetworkClient => "ağ-istemci",
+            Self::NetworkServer => "ağ-sunucu",
+            Self::Process => "süreç",
+            Self::Ffi => "ffi",
+            Self::Database => "veritabanı",
+        }
+    }
+}
+
 impl From<CapabilityArg> for huma_core::capability::Capability {
     fn from(value: CapabilityArg) -> Self {
         match value {
@@ -432,7 +446,20 @@ fn run(cli: Cli) -> i32 {
             .and_then(|()| commands::compile_aot(&file, &output, opt_level)),
         Some(Commands::Repl) => commands::start_repl(trusted_in_process_ffi),
 
-        Some(Commands::Test { target }) => commands::run_tests(target.as_deref()),
+        Some(Commands::Test { target }) => {
+            let mut test_capability_args = Vec::new();
+            for cap in &cli.capabilities {
+                test_capability_args.push("--izin".to_string());
+                test_capability_args.push(cap.as_cli_flag().to_string());
+            }
+            if cli.allow_all {
+                test_capability_args.push("--tüm-izinler".to_string());
+            }
+            if cli.trusted_in_process_ffi {
+                test_capability_args.push("--güvenilir-süreç-içi-ffi".to_string());
+            }
+            commands::run_tests(target.as_deref(), &test_capability_args)
+        }
         Some(Commands::Kontrol { yol }) => commands::check_path(&yol),
         Some(Commands::Bicimle { yol, check, stdout }) => {
             commands::format_path(&yol, check, stdout)

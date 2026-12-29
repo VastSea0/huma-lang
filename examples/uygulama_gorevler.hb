@@ -31,9 +31,9 @@ gorevler = gorevleri_oku() olsun
     "2. Yeni Görev Ekle"'yi yazdır
     "3. Görev Sil"'yi yazdır
     "4. Çıkış"'yı yazdır
-    
+
     secim = oku("> Seçiminiz: ") olsun
-    
+
     secim = "1" ise {
         uzunluk(gorevler) = 0 ise {
             uyarı_yaz("Henüz görev yok.")
