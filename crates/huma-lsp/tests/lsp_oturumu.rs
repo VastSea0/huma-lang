@@ -1,12 +1,13 @@
-//! `huma-lsp` ikilisiyle gerçek bir JSON-RPC oturumu: tanılar, tanıma gitme
-//! ve hover uçtan uca doğrulanır.
+//! `huma-lsp` ikilisiyle gerçek bir JSON-RPC oturumu: tanılar, tanıma gitme,
+//! hover, belge sembolleri, referanslar, tamamlama ve temiz çıkış uçtan uca
+//! doğrulanır.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 struct Oturum {
     child: Child,
@@ -102,7 +103,6 @@ impl Oturum {
 
 impl Drop for Oturum {
     fn drop(&mut self) {
-        // Editörler gibi stdin'i kapatır; sunucu EOF'ta sonlanır.
         drop(self.stdin.take());
         let _ = self.child.wait();
     }
@@ -119,7 +119,7 @@ fn gecici_kok() -> PathBuf {
 }
 
 #[test]
-fn tanilar_tanim_ve_hover_belirlenimli_calisir() {
+fn tanilar_tanim_hover_semboller_referanslar_ve_temiz_cikis_calisir() {
     let kok = gecici_kok();
     std::fs::write(
         kok.join("yardimci.hb"),
@@ -173,6 +173,60 @@ fn tanilar_tanim_ve_hover_belirlenimli_calisir() {
     let hover = hover["contents"]["value"].as_str().unwrap_or_default();
     assert!(hover.contains("**topla** *(fonksiyon)*"), "{hover}");
     assert!(hover.contains("Parametreler: `a, b`"), "{hover}");
+
+    // documentSymbol
+    oturum.gonder(
+        json!({"jsonrpc": "2.0", "id": 8, "method": "textDocument/documentSymbol",
+        "params": {"textDocument": {"uri": a}}}),
+    );
+    let symbols = oturum.bekle(|m| m["id"] == 8)["result"].clone();
+    let symbol_names: Vec<&str> = symbols
+        .as_array()
+        .expect("sembol listesi olmalı")
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert!(symbol_names.contains(&"topla"), "{symbol_names:?}");
+    assert!(symbol_names.contains(&"sonuç"), "{symbol_names:?}");
+
+    // references (a.hb ve b.hb içinde "topla")
+    oturum.gonder(json!({"jsonrpc": "2.0", "id": 9, "method": "textDocument/references",
+        "params": {"textDocument": {"uri": a}, "position": {"line": 3, "character": 10}, "context": {"includeDeclaration": true}}}));
+    let refs = oturum.bekle(|m| m["id"] == 9)["result"].clone();
+    let refs = refs.as_array().expect("referans listesi olmalı");
+    assert_eq!(refs.len(), 3, "{refs:?}");
+
+    // completion: eski "var" olmamalı, "her", "hata_fırlat" ve belge sembolü olmalı
+    let completion = oturum.istek(10, "textDocument/completion", &a, 3, 0);
+    let labels: Vec<&str> = completion
+        .as_array()
+        .expect("tamamlama listesi olmalı")
+        .iter()
+        .filter_map(|item| item["label"].as_str())
+        .collect();
+    assert!(!labels.contains(&"var"), "eski 'var' tamamlamada olmamalı");
+    assert!(labels.contains(&"her"), "{labels:?}");
+    assert!(labels.contains(&"hata_fırlat"), "{labels:?}");
+    assert!(labels.contains(&"sonuç"), "{labels:?}");
+
+    // B-057: stdin kapatılmadan shutdown + exit ile temiz ve hızlı çıkış
+    oturum.gonder(json!({"jsonrpc": "2.0", "id": 11, "method": "shutdown"}));
+    let shutdown_reply = oturum.bekle(|m| m["id"] == 11);
+    assert!(shutdown_reply["error"].is_null(), "{shutdown_reply}");
+    oturum.gonder(json!({"jsonrpc": "2.0", "method": "exit"}));
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let exit_status = loop {
+        if let Some(status) = oturum.child.try_wait().expect("çıkış durumu okunmalı") {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "huma-lsp exit bildiriminden sonra stdin EOF beklemeden kapanmalı"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(exit_status.success(), "çıkış kodu 0 olmalı: {exit_status}");
 
     drop(oturum);
     std::fs::remove_dir_all(&kok).expect("geçici kök temizlenmeli");

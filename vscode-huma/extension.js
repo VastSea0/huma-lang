@@ -1,5 +1,3 @@
-const path = require("path");
-
 const vscode = require("vscode");
 const {
   LanguageClient,
@@ -30,13 +28,21 @@ function activate(context) {
     clientOptions
   );
 
-  context.subscriptions.push(client.start());
+  context.subscriptions.push({
+    dispose: () => {
+      if (client) {
+        return client.stop();
+      }
+    },
+  });
+  client.start();
 }
 
 async function deactivate() {
   if (!client) return;
-  await client.stop();
+  const active = client;
+  client = undefined;
+  await active.stop();
 }
 
 module.exports = { activate, deactivate };
-

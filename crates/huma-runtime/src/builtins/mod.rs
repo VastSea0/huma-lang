@@ -207,3 +207,19 @@ pub fn varsayilan_global_degiskenler() -> HashMap<String, Deger> {
     regex::kayit_et(&mut globals);
     globals
 }
+
+#[cfg(test)]
+mod tests {
+    use super::varsayilan_global_degiskenler;
+
+    #[test]
+    fn core_builtins_tablosu_calisma_zamaniyla_uyumludur() {
+        let globals = varsayilan_global_degiskenler();
+        for (name, _) in huma_stdlib::CORE_BUILTINS {
+            assert!(
+                globals.contains_key(*name),
+                "CORE_BUILTINS içindeki '{name}' varsayilan_global_degiskenler içinde yok"
+            );
+        }
+    }
+}

@@ -51,7 +51,7 @@
     "numbers": {
       "patterns": [
         {
-          "match": "\\b\\d+(\\.\\d+)?\\b",
+          "match": "\\b\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\b",
           "name": "constant.numeric.huma"
         }
       ]
@@ -59,15 +59,15 @@
     "keywords": {
       "patterns": [
         {
-          "match": "\\b(olsun|ise|yoksa|olduğu sürece|sınıf|fonksiyon|alsın|döndür|yükle|dene|hata var ise|liste)\\b",
+          "match": "\\b(olsun|ise|yoksa|olduğu sürece|olduğu|sürece|her|için|icin|kadar|devam|kır|kir|sınıf|sinif|fonksiyon|alsın|alsin|döndür|dondur|yükle|yukle|olarak|dışa|disa|aktar|dene|yakala|hata|bekle|ile|çağır|liste)\\b",
           "name": "keyword.control.huma"
         },
         {
-          "match": "\\b(doğru|yanlış)\\b",
+          "match": "\\b(doğru|dogru|yanlış|yanlis|Boş|boş)\\b",
           "name": "constant.language.huma"
         },
         {
-          "match": "\\b(ve|veya|değil)\\b",
+          "match": "\\b(ve|veya|değil|degil)\\b",
           "name": "keyword.operator.logical.huma"
         },
         {
@@ -79,7 +79,7 @@
     "builtins": {
       "patterns": [
         {
-          "match": "\\b(yazdır|ekrana yazdır|terminale yazdır|ekle|çıkar|oku|uzunluğu)\\b",
+          "match": "\\b(yazdır|yazdir|ekle|çıkar|cikar|oku|uzunluğu|uzunlugu|uzunluk|hata_fırlat)\\b",
           "name": "support.function.huma"
         }
       ]
@@ -87,7 +87,7 @@
     "operators": {
       "patterns": [
         {
-          "match": "(\\+|-|\\*|/|=|<|>|<=|>=|!=)",
+          "match": "(==|!=|<=|>=|\\+|-|\\*|/|%|=|<|>)",
           "name": "keyword.operator.huma"
         }
       ]
@@ -95,7 +95,7 @@
     "suffixes": {
       "patterns": [
         {
-          "match": "'(i|ı|u|ü|e|a|in|ın|un|ün|nin|nın|nun|nün|si|sı|su|sü|ye|ya|yi|yı|yu|yü|den|dan|ten|tan|de|da|te|ta|ndan|nden|nda|nde|nı|ni|nu|nü)",
+          "match": "['’](i|ı|u|ü|e|a|in|ın|un|ün|nin|nın|nun|nün|si|sı|su|sü|ye|ya|yi|yı|yu|yü|den|dan|ten|tan|de|da|te|ta|ndan|nden|nda|nde|nı|ni|nu|nü|ca|ce|ça|çe|daki|deki|taki|teki|la|le|yla|yle)",
           "name": "keyword.other.suffix.huma"
         }
       ]

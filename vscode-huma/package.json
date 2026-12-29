@@ -2,7 +2,7 @@
   "name": "huma-lang",
   "displayName": "Hüma Language Support",
   "description": "Syntax highlighting and LSP support for Hüma programming language",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "publisher": "huma-lang",
   "engines": {
     "vscode": "^1.80.0"
