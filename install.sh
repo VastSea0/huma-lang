@@ -1,136 +1,114 @@
 #!/usr/bin/env sh
-# Hüma Language Installer
-# Usage: curl -fsSL https://raw.githubusercontent.com/VastSea0/huma-lang/main/install.sh | sh
+# Hüma kurulum betiği.
+# Kullanım: curl -fsSL https://raw.githubusercontent.com/VastSea0/huma-lang/main/install.sh | sh
+# İsteğe bağlı değişkenler:
+#   HUMA_INSTALL_DIR  Kurulum dizini (varsayılan: $HOME/.local/bin)
+#   HUMA_VERSION      Belirli sürüm etiketi (ör. v0.6.0; varsayılan: latest)
 
-set -e
+set -eu
 
 REPO="VastSea0/huma-lang"
-INSTALL_DIR="/usr/local/bin"
+INSTALL_DIR="${HUMA_INSTALL_DIR:-$HOME/.local/bin}"
 BINARY_NAME="huma"
-GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
-GITHUB_BASE="https://github.com/${REPO}/releases/latest/download"
 
-# ── Colors ──────────────────────────────────────────────────────────────────
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-RESET='\033[0m'
+if [ -n "${HUMA_VERSION:-}" ]; then
+  BASE_URL="https://github.com/${REPO}/releases/download/${HUMA_VERSION}"
+else
+  BASE_URL="https://github.com/${REPO}/releases/latest/download"
+fi
 
-info()    { printf "${CYAN}[hüma]${RESET} %s\n" "$1"; }
-success() { printf "${GREEN}[hüma]${RESET} ${BOLD}%s${RESET}\n" "$1"; }
-error()   { printf "${RED}[error]${RESET} %s\n" "$1" >&2; exit 1; }
+info() { printf "[huma] %s\n" "$1"; }
+error() { printf "[hata] %s\n" "$1" >&2; exit 1; }
 
-# ── Detect OS & Arch ────────────────────────────────────────────────────────
-detect_os() {
-  case "$(uname -s)" in
-    Linux*)  echo "unknown-linux-gnu" ;;
-    Darwin*) echo "apple-darwin" ;;
-    *)       error "Unsupported OS: $(uname -s). Please build from source." ;;
-  esac
-}
-
-detect_arch() {
-  case "$(uname -m)" in
-    x86_64|amd64)  echo "x86_64" ;;
-    aarch64|arm64) echo "aarch64" ;;
-    *)             error "Unsupported architecture: $(uname -m)." ;;
-  esac
-}
-
-OS=$(detect_os)
-ARCH=$(detect_arch)
-ASSET_NAME="huma-${ARCH}-${OS}.tar.gz"
-
-# ── Check dependencies ───────────────────────────────────────────────────────
 need_cmd() {
   if ! command -v "$1" > /dev/null 2>&1; then
-    error "Required command not found: $1. Please install it and retry."
+    error "Gerekli komut bulunamadı: $1"
   fi
 }
+
 need_cmd curl
-need_cmd tar
+need_cmd mktemp
+need_cmd install
+need_cmd awk
 
-# ── Banner ───────────────────────────────────────────────────────────────────
-printf "\n"
-printf "${BOLD}  ██╗  ██╗██╗   ██╗███╗   ███╗ █████╗ ${RESET}\n"
-printf "${BOLD}  ██║  ██║██║   ██║████╗ ████║██╔══██╗${RESET}\n"
-printf "${BOLD}  ███████║██║   ██║██╔████╔██║███████║${RESET}\n"
-printf "${BOLD}  ██╔══██║██║   ██║██║╚██╔╝██║██╔══██║${RESET}\n"
-printf "${BOLD}  ██║  ██║╚██████╔╝██║ ╚═╝ ██║██║  ██║${RESET}\n"
-printf "${BOLD}  ╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝${RESET}\n"
-printf "\n"
-printf "  Language Installer  —  ${CYAN}github.com/${REPO}${RESET}\n\n"
+if command -v sha256sum > /dev/null 2>&1; then
+  compute_sha256() { sha256sum "$1" | awk '{print $1}'; }
+elif command -v shasum > /dev/null 2>&1; then
+  compute_sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
+else
+  error "SHA-256 doğrulaması için sha256sum veya shasum gereklidir."
+fi
 
-info "Detected: ${OS}/${ARCH}"
-info "Installing to: ${INSTALL_DIR}/${BINARY_NAME}"
+OS="$(uname -s)"
+ARCH="$(uname -m)"
 
-# ── Download ─────────────────────────────────────────────────────────────────
-DOWNLOAD_URL="${GITHUB_BASE}/${ASSET_NAME}"
+case "${OS}:${ARCH}" in
+  Linux:x86_64|Linux:amd64)
+    ASSET_NAME="huma-linux-x86_64"
+    ;;
+  Darwin:arm64|Darwin:aarch64)
+    ASSET_NAME="huma-macos-arm64"
+    ;;
+  *)
+    error "Bu platform için önceden derlenmiş ikili yok (${OS}/${ARCH}). Kaynaktan derleyin: cargo build --release --locked"
+    ;;
+esac
 
-info "Downloading from: ${DOWNLOAD_URL}"
-
-TMP_DIR=$(mktemp -d)
-TMP_FILE="$TMP_DIR/$ASSET_NAME"
+TMP_DIR="$(mktemp -d)"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
-HTTP_CODE=$(curl -fsSL -w "%{http_code}" -o "$TMP_FILE" "$DOWNLOAD_URL" 2>&1) || true
+TMP_BIN="${TMP_DIR}/${ASSET_NAME}"
+TMP_SUMS="${TMP_DIR}/SHA256SUMS"
+TMP_SIG="${TMP_DIR}/SHA256SUMS.sig"
 
-if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "" ]; then
-  # Fallback: try to find asset from releases API
-  info "Direct download failed (${HTTP_CODE}), checking GitHub API for assets..."
-  if command -v python3 > /dev/null 2>&1; then
-    DOWNLOAD_URL=$(curl -fsSL "$GITHUB_API" | python3 -c "
-import sys, json
-data = json.load(sys.stdin)
-assets = data.get('assets', [])
-for a in assets:
-    name = a.get('name','')
-    if '${OS}' in name and '${ARCH}' in name and name.endswith('.tar.gz'):
-        print(a['browser_download_url'])
-        break
-" 2>/dev/null)
-  fi
+info "Platform: ${OS}/${ARCH} (${ASSET_NAME})"
+info "Kaynak: ${BASE_URL}"
 
-  if [ -z "$DOWNLOAD_URL" ]; then
-    error "Could not find a binary for ${ARCH}-${OS}. Visit https://github.com/${REPO}/releases to download manually."
-  fi
+curl -fsSL -o "$TMP_SUMS" "${BASE_URL}/SHA256SUMS" || error "SHA256SUMS indirilemedi."
+curl -fsSL -o "$TMP_SIG" "${BASE_URL}/SHA256SUMS.sig" || error "SHA256SUMS.sig indirilemedi."
+curl -fsSL -o "$TMP_BIN" "${BASE_URL}/${ASSET_NAME}" || error "${ASSET_NAME} indirilemedi."
 
-  info "Found asset: ${DOWNLOAD_URL}"
-  curl -fsSL -o "$TMP_FILE" "$DOWNLOAD_URL" || error "Download failed."
+EXPECTED_SHA="$(awk -v name="$ASSET_NAME" '{
+  file = $2
+  sub(/^\*/, "", file)
+  if (file == name) { print $1; exit }
+}' "$TMP_SUMS")"
+
+if [ -z "$EXPECTED_SHA" ]; then
+  error "SHA256SUMS içinde ${ASSET_NAME} kaydı bulunamadı."
 fi
 
-# ── Install ───────────────────────────────────────────────────────────────────
-info "Extracting..."
-tar -xzf "$TMP_FILE" -C "$TMP_DIR"
-EXTRACTED_BIN="$TMP_DIR/huma"
-
-if [ ! -f "$EXTRACTED_BIN" ]; then
-  error "Extracted binary not found!"
+ACTUAL_SHA="$(compute_sha256 "$TMP_BIN")"
+if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+  error "SHA-256 doğrulaması başarısız (beklenen: ${EXPECTED_SHA}, gelen: ${ACTUAL_SHA})."
 fi
+info "SHA-256 özeti doğrulandı."
 
-chmod +x "$EXTRACTED_BIN"
+# İlk kurulum önyükleme notu: SHA256SUMS.sig Ed25519 imzası indirilen ikili ile
+# doğrulanır ve doğrulanan anahtar kimliği ekrana yazılır. Tam bağımsız doğrulama
+# için mevcut güvenilir bir huma ikilisi veya kaynaktan derleme tercih edin.
+chmod +x "$TMP_BIN"
+"$TMP_BIN" artifact verify "$TMP_SUMS" "$TMP_SIG" || error "Ed25519 sürüm imzası doğrulanamadı."
 
-# Try to install without sudo first, fall back with sudo
-if [ -w "$INSTALL_DIR" ]; then
-  cp "$EXTRACTED_BIN" "${INSTALL_DIR}/${BINARY_NAME}"
-else
-  info "Requesting elevated permissions to install to ${INSTALL_DIR}..."
-  sudo cp "$EXTRACTED_BIN" "${INSTALL_DIR}/${BINARY_NAME}"
-fi
+mkdir -p "$INSTALL_DIR"
+TMP_TARGET="${INSTALL_DIR}/${BINARY_NAME}.tmp.$$"
+install -m 755 "$TMP_BIN" "$TMP_TARGET"
+mv -f "$TMP_TARGET" "${INSTALL_DIR}/${BINARY_NAME}"
 
-# ── Verify ────────────────────────────────────────────────────────────────────
-if command -v huma > /dev/null 2>&1; then
-  success "Hüma installed successfully!"
-  printf "\n"
-  huma --version 2>/dev/null || true
-  printf "\n"
-  info "Quick start:"
-  printf "  ${CYAN}huma yeni merhaba && cd merhaba${RESET}\n"
-  printf "  ${CYAN}huma paket run baslat${RESET}\n"
-  printf "\n"
-  info "Documentation: https://github.com/${REPO}#readme\n"
-else
-  error "Installation failed. Binary not found in PATH. Is ${INSTALL_DIR} in your PATH?"
-fi
+info "Kuruldu: ${INSTALL_DIR}/${BINARY_NAME}"
+"${INSTALL_DIR}/${BINARY_NAME}" --version || true
+
+case ":${PATH}:" in
+  *":${INSTALL_DIR}:"*) ;;
+  *)
+    info "Uyarı: ${INSTALL_DIR} dizini PATH içinde görünmüyor."
+    info "Kabuk yapılandırmanıza ekleyin: export PATH=\"${INSTALL_DIR}:\$PATH\""
+    ;;
+esac
+
+printf "\nHızlı başlangıç:\n"
+printf "  huma -e '\"Merhaba, Hüma!\"'\''ı yazdır'\n"
+printf "  huma repl\n"
+printf "  huma dosya.hb\n"
+printf "Belgeler: https://github.com/%s#readme\n" "$REPO"

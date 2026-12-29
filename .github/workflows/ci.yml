@@ -98,11 +98,51 @@ jobs:
           set -euo pipefail
           cargo build --locked -p huma-cli
           for manifest in examples/*/huma.json; do
-            (cd "$(dirname "$manifest")" && "$GITHUB_WORKSPACE/target/debug/huma" kur --güvenilir)
+            (cd "$(dirname "$manifest")" && HUMA_PAKET_KAYNAK_DIZINI="$GITHUB_WORKSPACE/huma_modulleri" "$GITHUB_WORKSPACE/target/debug/huma" kur --güvenilir)
           done
+
+      - name: Check example syntax
+        run: cargo run --locked -p huma-cli -- kontrol examples
 
       - name: Run Hüma example smoke tests
         run: cargo run --locked -p huma-cli -- test examples
 
-      - name: Build release CLI
-        run: cargo build --release --locked -p huma-cli
+      - name: Verify tooling scripts and VS Code extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n install.sh
+          node --check vscode-huma/extension.js
+          python3 -m json.tool vscode-huma/package.json > /dev/null
+          python3 -m json.tool vscode-huma/syntaxes/huma.tmLanguage.json > /dev/null
+
+      - name: Verify huma-lsp dependency hygiene
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! (cargo tree -p huma-lsp | rg -q "huma-runtime|huma-compiler|huma-stdlib-net|huma-stdlib-sqlite")
+
+      - name: Build release CLI and LSP
+        run: cargo build --release --locked -p huma-cli -p huma-lsp
+
+  www-site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "www/site/package-lock.json"
+
+      - name: Install site dependencies
+        run: npm --prefix www/site ci
+
+      - name: Lint site
+        run: npm --prefix www/site run lint
+
+      - name: Build site
+        run: npm --prefix www/site run build
