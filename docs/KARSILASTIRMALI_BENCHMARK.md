@@ -97,14 +97,40 @@ Runner desteklenmeyen işleri sessizce başka yürütme yoluna düşürmez:
 
 - AOT `%` operatörünü desteklemediği için `numeric_loop` ve `function_loop`
   AOT tablosuna alınmamıştır.
-- Bytecode derleyici doğal `ListeEkle` komutunu desteklemediği için
-  `collection_loop` VM'de ölçülmemiştir.
+- Bytecode derleyici doğal `ListeEkle` komutunu desteklemediği için 26 Temmuz
+  2026 koşusunda `collection_loop` VM'de ölçülmemişti; `.hbc v5` VM eşlik
+  güncellemesiyle (`f63c909`) bu boşluk kapatılmıştır.
 - AOT liste değer modelini desteklemediği için koleksiyon testi AOT'de
   ölçülmemiştir.
 
-Bu sonuçlar performanstan önce kapsam sorunlarıdır. VM'de koleksiyon mutasyonu,
-AOT'de kalan sayısal operatörler ve tam fonksiyon/değer modeli tamamlanmadan
-“tam dil VM/AOT performansı” iddia edilemez.
+Bu sonuçlar performanstan önce kapsam sorunlarıdır. AOT'de kalan sayısal
+operatörler ve tam fonksiyon/değer modeli tamamlanmadan “tam dil AOT
+performansı” iddia edilemez.
+
+## Güncel Linux x86_64 doğrulama koşusu (29 Aralık 2026)
+
+Bu koşu yalnızca `bc3ce18` revizyonunda dört iş yükünün hem yorumlayıcıda hem
+VM'de sıfır atlama ile doğru çıktı ürettiğini doğrulamak için yapılan 5 örnekli,
+1 ısınmalı kısa duman ölçümüdür; yukarıdaki Apple M4 30 örnekli koşuyla doğrudan
+oranlanmamalıdır.
+
+- Sistem: `Linux-6.18.65-x86_64-with-glibc2.39`
+- Araç sürümleri: Hüma `0.6.0`, Python `3.12.16`, Node.js `v22.23.5`, Ruby
+  `3.2.3`, Clang `18.1.3`, Rust `1.94.1`, OpenJDK `21.0.13.0.3` (Swift yok)
+- RSS: `run.py` şu an macOS `/usr/bin/time -l` çıktısını ayrıştırdığı için
+  Linux koşusunda `—` olarak raporlanmıştır.
+
+| İş yükü | Hüma yorumlayıcı (ms) | Hüma VM (ms) | Hüma AOT (ms) | Python (ms) | Node.js (ms) | C `-O3` (ms) | Rust `-O` (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `branch_loop` | 227.969 | 345.251 | 6.006 | 120.956 | 73.248 | 3.644 | 4.398 |
+| `numeric_loop` | 196.036 | 285.509 | desteklenmiyor | 144.870 | 77.058 | 3.891 | 4.757 |
+| `function_loop` | 142.007 | 204.216 | desteklenmiyor | 78.246 | 79.276 | 4.199 | 4.398 |
+| `collection_loop` | 61.451 | 106.123 | desteklenmiyor | 45.362 | 79.559 | 3.619 | 4.265 |
+
+Gözlem: Refaktör sonrası (`cfc27b7`) ve `.hbc v5` VM koleksiyon desteği sonrası
+dört iş yükünün tamamı VM'de çalışır; ancak bu Linux x86_64 kısa ölçümünde VM
+medyanları yorumlayıcı medyanlarından yavaştır. VM hızlandırması ayrı bir
+optimizasyon çalışması gerektirir.
 
 ## Tekrarlama
 

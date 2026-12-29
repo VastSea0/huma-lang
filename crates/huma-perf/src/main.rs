@@ -157,13 +157,13 @@ fn measure(output: &Path) -> Result<(), String> {
         "parser/10k-loop-source".to_string(),
         sample(200, || {
             black_box(parse(black_box(LOOP_SOURCE)).expect("Isınmış kaynak ayrıştırılmalı"));
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/startup-empty".to_string(),
         sample(200, || {
             run_interpreter(&empty_ast).expect("Boş program yorumlayıcıda çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/10k-loop".to_string(),
@@ -173,37 +173,37 @@ fn measure(output: &Path) -> Result<(), String> {
                 .yorumla_kontrollu(black_box(ast.clone()))
                 .expect("Benchmark yorumlayıcıda çalışmalı");
             black_box(interpreter);
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/1k-function-calls".to_string(),
         sample(40, || {
             run_interpreter(&function_ast).expect("Fonksiyon benchmark'ı çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/500-list-appends".to_string(),
         sample(40, || {
             run_interpreter(&collection_ast).expect("Koleksiyon benchmark'ı çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/500-map-writes".to_string(),
         sample(40, || {
             run_interpreter(&map_ast).expect("Sözlük benchmark'ı çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/1k-closure-calls".to_string(),
         sample(40, || {
             run_interpreter(&closure_ast).expect("Closure benchmark'ı çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "interpreter/500-unicode-concats".to_string(),
         sample(40, || {
             run_interpreter(&unicode_ast).expect("Unicode benchmark'ı çalışmalı");
-        }),
+        })?,
     );
     suites.insert(
         "module/load-small-file".to_string(),
@@ -214,7 +214,7 @@ fn measure(output: &Path) -> Result<(), String> {
                 .yorumla_kontrollu(module_load_ast.clone())
                 .expect("Dosya modülü benchmark'ta yüklenmeli");
             black_box(interpreter);
-        }),
+        })?,
     );
     suites.insert(
         "gc/minor-1k-live".to_string(),
@@ -224,7 +224,7 @@ fn measure(output: &Path) -> Result<(), String> {
                 .collect::<Vec<_>>();
             black_box(collect_young());
             black_box(roots);
-        }),
+        })?,
     );
     suites.insert(
         "gc/major-1k-cycles".to_string(),
@@ -238,7 +238,7 @@ fn measure(output: &Path) -> Result<(), String> {
                 .collect::<Vec<_>>();
             drop(roots);
             black_box(collect_cycles());
-        }),
+        })?,
     );
     suites.insert(
         "vm/10k-loop".to_string(),
@@ -246,7 +246,7 @@ fn measure(output: &Path) -> Result<(), String> {
             let mut vm = VM::new(black_box(bytecode.clone()));
             vm.run_checked().expect("Benchmark VM'de çalışmalı");
             black_box(vm);
-        }),
+        })?,
     );
 
     let report = Report {
@@ -270,7 +270,7 @@ fn run_interpreter(program: &[Komut]) -> Result<(), String> {
     Ok(())
 }
 
-fn sample(iterations: usize, mut operation: impl FnMut()) -> Measurement {
+fn sample(iterations: usize, mut operation: impl FnMut()) -> Result<Measurement, String> {
     let mut samples = Vec::with_capacity(iterations);
     for _ in 0..iterations {
         let start = Instant::now();
@@ -280,12 +280,12 @@ fn sample(iterations: usize, mut operation: impl FnMut()) -> Measurement {
     samples.sort_unstable();
     let median = percentile(&samples, 0.50);
     let p95 = percentile(&samples, 0.95);
-    Measurement {
+    Ok(Measurement {
         iterations,
         median_ns: median,
         p95_ns: p95,
-        rss_kib: resident_set_kib().unwrap_or(0),
-    }
+        rss_kib: resident_set_kib()?,
+    })
 }
 
 fn percentile(samples: &[u64], quantile: f64) -> u64 {
@@ -293,20 +293,45 @@ fn percentile(samples: &[u64], quantile: f64) -> u64 {
     samples[index]
 }
 
-fn resident_set_kib() -> Option<u64> {
+fn resident_set_kib() -> Result<u64, String> {
     #[cfg(target_os = "linux")]
     {
-        let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
-        line.split_whitespace().nth(1)?.parse().ok()
+        let status = std::fs::read_to_string("/proc/self/status")
+            .map_err(|error| format!("/proc/self/status okunamadı: {error}"))?;
+        let line = status
+            .lines()
+            .find(|line| line.starts_with("VmRSS:"))
+            .ok_or_else(|| "/proc/self/status içinde VmRSS satırı bulunamadı".to_string())?;
+        let kib = line
+            .split_whitespace()
+            .nth(1)
+            .ok_or_else(|| "VmRSS satırında değer eksik".to_string())?
+            .parse::<u64>()
+            .map_err(|error| format!("VmRSS değeri ayrıştırılamadı: {error}"))?;
+        if kib == 0 {
+            return Err("VmRSS ölçümü 0 KiB döndürdü".to_string());
+        }
+        Ok(kib)
     }
     #[cfg(not(target_os = "linux"))]
     {
         let output = std::process::Command::new("ps")
             .args(["-o", "rss=", "-p", &std::process::id().to_string()])
             .output()
-            .ok()?;
-        String::from_utf8(output.stdout).ok()?.trim().parse().ok()
+            .map_err(|error| format!("ps RSS ölçümü çalıştırılamadı: {error}"))?;
+        if !output.status.success() {
+            return Err(format!("ps RSS ölçümü başarısız: {}", output.status));
+        }
+        let text = String::from_utf8(output.stdout)
+            .map_err(|error| format!("ps çıktısı geçerli UTF-8 değil: {error}"))?;
+        let kib = text
+            .trim()
+            .parse::<u64>()
+            .map_err(|error| format!("ps RSS değeri ayrıştırılamadı: {error}"))?;
+        if kib == 0 {
+            return Err("ps RSS ölçümü 0 KiB döndürdü".to_string());
+        }
+        Ok(kib)
     }
 }
 
@@ -324,6 +349,10 @@ fn revision() -> String {
 fn check(baseline_path: &Path, candidate_path: &Path) -> Result<(), String> {
     let baseline = read_report(baseline_path)?;
     let candidate = read_report(candidate_path)?;
+    check_reports(&baseline, &candidate)
+}
+
+fn check_reports(baseline: &Report, candidate: &Report) -> Result<(), String> {
     let mut regressions = Vec::new();
     for (name, baseline_measurement) in &baseline.suites {
         let candidate_measurement = candidate
@@ -346,16 +375,20 @@ fn check(baseline_path: &Path, candidate_path: &Path) -> Result<(), String> {
             candidate_measurement.p95_ns,
             P95_LIMIT,
         );
-        if baseline_measurement.rss_kib > 0 && candidate_measurement.rss_kib > 0 {
-            compare_metric(
-                &mut regressions,
-                name,
-                "rss_kib",
-                baseline_measurement.rss_kib,
-                candidate_measurement.rss_kib,
-                RSS_LIMIT,
-            );
+        if baseline_measurement.rss_kib == 0 {
+            return Err(format!("Taban raporda RSS ölçümü geçersiz (0): {name}"));
         }
+        if candidate_measurement.rss_kib == 0 {
+            return Err(format!("Aday raporda RSS ölçümü geçersiz (0): {name}"));
+        }
+        compare_metric(
+            &mut regressions,
+            name,
+            "rss_kib",
+            baseline_measurement.rss_kib,
+            candidate_measurement.rss_kib,
+            RSS_LIMIT,
+        );
     }
     if regressions.is_empty() {
         println!("Performans kapısı geçti: median ≤ %5, p95/RSS ≤ %10 gerileme.");
@@ -416,5 +449,31 @@ mod tests {
         assert!(regressions.is_empty(), "tam sınır geçmeli");
         compare_metric(&mut regressions, "test", "median", 100, 106, MEDIAN_LIMIT);
         assert_eq!(regressions.len(), 1);
+    }
+
+    #[test]
+    fn rss_olcumu_pozitif_doner() {
+        let rss = resident_set_kib().expect("RSS ölçümü başarılı olmalı");
+        assert!(rss > 0, "RSS pozitif olmalı: {rss}");
+    }
+
+    #[test]
+    fn sifir_rss_raporda_reddedilir() {
+        let make_report = |rss_kib| Report {
+            schema_version: 1,
+            revision: "test".to_string(),
+            suites: BTreeMap::from([(
+                "vm/10k-loop".to_string(),
+                Measurement {
+                    iterations: 10,
+                    median_ns: 100,
+                    p95_ns: 110,
+                    rss_kib,
+                },
+            )]),
+        };
+        assert!(check_reports(&make_report(0), &make_report(1024)).is_err());
+        assert!(check_reports(&make_report(1024), &make_report(0)).is_err());
+        assert!(check_reports(&make_report(1024), &make_report(1024)).is_ok());
     }
 }

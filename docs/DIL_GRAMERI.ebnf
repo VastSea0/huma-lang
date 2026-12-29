@@ -53,7 +53,7 @@ dönüş            = "döndür", ifade, ayraç
 koşul            = ifade, [ soru-eki ], "ise", blok,
                    [ "yoksa", ( blok | koşul ) ] ;
 süre-döngüsü     = ifade, "olduğu", "sürece", blok ;
-aralık-döngüsü   = tanımlayıcı, "=", ifade, [ ayrılma-eki ],
+aralık-döngüsü   = tanımlayıcı, "=", ifade, ayrılma-eki,
                    ifade, [ yönelme-eki ], [ "kadar" ], blok ;
 her-döngüsü      = "her", tanımlayıcı, ifade, "için", blok ;
 liste-ekleme     = ifade, yönelme-eki, ifade, [ durum-eki ], "ekle", ayraç
