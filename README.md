@@ -16,13 +16,13 @@ tanımlıdır.
 
 | Bileşen | Durum | Doğrulanan kapsam |
 |---|---|---|
-| Yorumlayıcı | Kanonik yürütme yolu | Fonksiyon, özyineleme, sınıf, liste/sözlük, modül, döngü, `dene/yakala`, yerleşik kütüphaneler |
-| Bytecode VM | Doğrulanmış alt küme | Fonksiyon, closure, koleksiyon okuma, koşul, döngüler (`devam`/`kır` dahil) ve `dene/yakala`; eşlik `tests/golden` korpusuyla ölçülür. Sınıf, modül yükleme, indeksli atama ve doğal liste ekleme henüz derlenmez (açık derleme hatası) |
+| Yorumlayıcı | Kanonik yürütme yolu | Fonksiyon, özyineleme, sınıf, liste/sözlük, modül, döngü (`her ... için` dahil), `dene/yakala`, yerleşik kütüphaneler |
+| Bytecode VM | `.hbc v5` alt kümesi | Fonksiyon, closure, sınıf/nesne, indeksli atama, doğal liste ekle/çıkar, döngüler (`her ... için`, `devam`, `kır`) ve `dene/yakala`; eşlik `tests/golden` korpusuyla ölçülür. Modül yükleme (`yükle`) henüz derlenmez (açık derleme hatası) |
 | Cranelift AOT | Deneysel sayısal alt küme | Sayısal ifadeler ve desteklenen kontrol akışı; metin, modül, sınıf ve benzeri yapılar sessiz sonuç üretmek yerine reddedilir |
-| LSP | Temel araç desteği | Ayrıştırıcı tanıları, tamamlama, hover ve AST tabanlı tanıma gitme (fonksiyon, sınıf, değişken); `crates/huma-lsp/tests/lsp_oturumu.rs` |
+| LSP | Temel araç desteği | Ayrıştırıcı tanıları, tamamlama, hover, tanıma gitme, belge sembolleri, referans bulma ve temiz çıkış (`crates/huma-lsp/tests/lsp_oturumu.rs`) |
 | HMI | Sürümlü süreç dışı sınır | İmza/etki/hata kataloğu, API uyumluluk denetimi, çerçeve sınırları ve zaman aşımında süreç sonlandırma |
 | Heap/isolate | Nesilsel çevrim toplayıcı | Kararlı `Gc` tutamaçları, genç nesil + yazma bariyeri, major çevrim toplama ve paylaşılmayan isolate heap'leri |
-| Alan kütüphaneleri | Deneysel / kararsız | Çekirdek kabulünün parçası değildir; yeniden yazılabilir veya kaldırılabilir |
+| Alan adaptörleri | Deneysel / isteğe bağlı | Yetenek kapılı dosya, ağ, süreç, SQLite ve HMI adaptörleri; deneysel GUI ve AI/NLP paketleri çalışma alanından kaldırılmıştır |
 
 “Doğrulanmış”, desteklenen kapsamda hataların sessizce yutulmaması ve regresyon
 testlerinin geçmesi anlamındadır. Hüma henüz statik tip sistemi, eksiksiz AOT
@@ -32,7 +32,11 @@ Haritası](docs/DURUM_VE_YOL_HARITASI.md) belgesindedir.
 
 ## Kurulum
 
-Araç zinciri `rust-toolchain.toml` ile Rust 1.94.1'e sabitlenmiştir:
+İmzalı sürüm etiketlerinde `install.sh` (Linux x86_64 ve macOS arm64) ikiliyi
+`~/.local/bin/huma` konumuna indirir, SHA-256 ve Ed25519 imzasını doğrular.
+
+Kaynaktan derleme için araç zinciri `rust-toolchain.toml` ile Rust 1.94.1'e
+sabitlenmiştir:
 
 ```bash
 git clone https://github.com/VastSea0/huma-lang.git
@@ -49,17 +53,22 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 cargo audit
 cargo run --locked -p huma-cli -- test tests
+cargo run --locked -p huma-cli -- test examples --izin veritabanı
+cargo run --locked -p huma-cli -- kontrol examples
+cargo run --locked -p huma-cli -- biçimle --kontrol examples
 ```
-
 
 ## İlk program
 
-Tekil bir `.hb` dosyası veya satır içi ifade doğrudan çalıştırılabilir
-(dış dünya yetenekleri varsayılan olarak kapalıdır):
+Tekil bir `.hb` dosyası, satır içi ifade veya etkileşimli REPL doğrudan
+çalıştırılabilir (dış dünya yetenekleri varsayılan olarak kapalıdır):
 
 ```bash
 huma merhaba.hb
 huma -e '"Merhaba, Hüma!"'\''ı yazdır'
+huma repl
+huma kontrol merhaba.hb
+huma biçimle merhaba.hb
 ```
 
 Paketli projede ise:

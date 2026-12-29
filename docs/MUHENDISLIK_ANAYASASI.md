@@ -172,5 +172,6 @@ deneysel uygulama ortamıdır. Üretim güvenilirliği veya kararlı paket ABI's
 iddia etmez. Bu sınırlama eksikliği gizlemek için değil, kararlı ilan edilen
 her yüzeyin ölçülebilir olmasını sağlamak içindir.
 
-Yeni web sitesi bu anayasa ve doğrulanmış sürüm durumu üzerinden sıfırdan
-tasarlanacaktır. Eski site geçiş sırasında kaynak ağacından kaldırılmıştır.
+Web sitesi `www/site/` dizininde Next.js ile yer alır; CI içinde lint/derleme
+doğrulamasından geçirilir ve gösterilen Hüma kod örnekleri gerçek araç
+zinciriyle sınanır.

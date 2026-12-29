@@ -47,8 +47,8 @@ veya dış kaynak kullanılan kod yine de bu hatayı ele almalıdır.
 ### Sistem modülleri
 
 - `ag_istekleri`: HTTP istemci sarmalayıcıları
-- `huma_sunucu`: HTTP sunucu sarmalayıcıları
-- `huma_sqlite`: SQLite bağlantı/sorgu API’si
+- `huma_sunucu`: HTTP sunucu sarmalayıcıları (`getir`, `gönder`, `güncelle`, `sil`, `baslat`, `baslat_adres`, `kapat`, `durum_metin`, 404/405 yanıtları; ayrı çok iş parçacıklı çalışma zamanında sürülür)
+- `huma_sqlite`: SQLite bağlantı ve parametreli sorgu API’si (`kur`, `yürüt`, `yürüt_parametreli`, `sorgula`, `sorgula_parametreli`, `kapat`)
 
 Bu modüller ilgili CLI yeteneği verilmeden dış kaynağa erişemez. Yetenek adları:
 `dosya-okuma`, `dosya-yazma`, `ağ-istemci`, `ağ-sunucu`, `süreç`, `ffi` ve

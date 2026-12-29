@@ -16,13 +16,13 @@ Constitution](docs/MUHENDISLIK_ANAYASASI.md) (Turkish).
 
 | Component | Status | Verified scope |
 |---|---|---|
-| Interpreter | Canonical execution path | Functions, recursion, classes, lists/maps, modules, loops, `dene/yakala`, bundled libraries |
-| Bytecode VM | Verified subset | Functions, closures, collection reads, conditionals, loops (including `devam`/`kır`) and `dene/yakala`; parity is measured by the `tests/golden` corpus. Classes, module loading, indexed assignment and natural list append are not compiled yet (explicit compile error) |
+| Interpreter | Canonical execution path | Functions, recursion, classes, lists/maps, modules, loops (incl. `her ... için`), `dene/yakala`, bundled libraries |
+| Bytecode VM | `.hbc v5` subset | Functions, closures, classes/objects, indexed assignment, natural list append/remove, loops (incl. `her ... için`, `devam`, `kır`) and `dene/yakala`; parity is measured by the `tests/golden` corpus. Module loading (`yükle`) is not compiled yet (explicit compile error) |
 | Cranelift AOT | Experimental numeric subset | Numeric expressions and supported control flow; strings, modules, and classes fail explicitly |
-| LSP | Basic tooling | Parser diagnostics, completion, hover, and AST-based go-to-definition (functions, classes, variables); `crates/huma-lsp/tests/lsp_oturumu.rs` |
+| LSP | Basic tooling | Parser diagnostics, completion, hover, go-to-definition, document symbols, find references, and clean exit (`crates/huma-lsp/tests/lsp_oturumu.rs`) |
 | HMI | Versioned out-of-process boundary | Signature/effect/error catalog, API compatibility checks, framed limits, and timeout termination |
 | Heap/isolate | Generational cycle collector | Stable `Gc` handles, a young generation with a write barrier, major cycle collection, and unshared isolate heaps |
-| Domain libraries | Experimental / unstable | Not part of the stable core contract; may be rewritten or removed |
+| Domain adapters | Experimental / optional | Capability-gated file, net, process, SQLite, and HMI adapters; experimental GUI and AI/NLP packages have been removed from the workspace |
 
 Here, “verified” means that covered behavior is regression-tested and errors
 are not silently converted into plausible output. Hüma does not yet provide a
@@ -31,7 +31,10 @@ production-scale performance guarantees.
 
 ## Build and verify
 
-The Rust workspace is pinned to Rust 1.94.1 through `rust-toolchain.toml`.
+For signed release tags on Linux x86_64 and macOS arm64, `install.sh` installs
+to `~/.local/bin/huma` and verifies SHA-256 and Ed25519 signatures before
+installing. To build from source, the Rust workspace is pinned to Rust 1.94.1
+through `rust-toolchain.toml`.
 
 ```bash
 git clone https://github.com/VastSea0/huma-lang.git
@@ -44,16 +47,22 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 cargo audit
 cargo run --locked -p huma-cli -- test tests
+cargo run --locked -p huma-cli -- test examples --izin veritabanı
+cargo run --locked -p huma-cli -- kontrol examples
+cargo run --locked -p huma-cli -- biçimle --kontrol examples
 ```
 
 ## Example
 
-Standalone `.hb` files and inline snippets run directly with external
-capabilities denied by default:
+Standalone `.hb` files, inline snippets, and the multiline REPL run directly
+with external capabilities denied by default:
 
 ```bash
 huma hello.hb
 huma -e '"Hello, Hüma!"'\''ı yazdır'
+huma repl
+huma kontrol hello.hb
+huma biçimle hello.hb
 ```
 
 For a managed package project:
@@ -106,7 +115,7 @@ narrow in-process FFI is available only with the additional
 Domain libraries, including AI, will become stable only after the core/runtime
 contracts are complete. GUI, networking, SQL, tensors, and other domains must
 live in separate capability-aware adapters and packages, not in the language
-core. The previous website has been removed ahead of a ground-up redesign.
+core. The website lives under `www/site/` (Next.js) and is verified in CI.
 
 ## Documentation
 

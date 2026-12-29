@@ -291,7 +291,7 @@ yükle "hesap.hb" olarak hesap
 hesap.topla(2, 3)'ü yazdır
 ```
 
-Arama sırası mevcut dizin, `lib/`, `huma_modulleri/` ve yüklenen modülün
+Arama sırası gömülü `lib/`, mevcut dizin, `lib/`, `huma_modulleri/` ve yüklenen modülün
 dizinidir. Dosya kimliği kanonik dosya yoludur. Aynı çözülmüş modül bir
 yorumlayıcı örneğinde bir kez yüklenir; döngüsel yükleme açık hata verir.
 Başarısız yükleme önbelleği ve kısmi ad bağlarını geri alır. Takma adlı modül

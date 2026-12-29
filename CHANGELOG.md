@@ -8,7 +8,8 @@
   işlemlerini `--locked` çalıştıracak biçimde sertleştirildi.
 - Yapısal ayrılma/yönelme ekli aralık ayrıştırması düzeltildi ve bütün izlenen
   Hüma kaynaklarının ayrıştırılabilirliği yeniden yeşile getirildi.
-- Eski web sitesi yaklaşan sıfırdan tasarım öncesinde kaynak ağacından çıkarıldı.
+- Web sitesi `www/site/` altında Next.js ile yer alıyor ve CI lint/build
+  doğrulamasına bağlı.
 - Monolit; syntax, bytecode, runtime, VM, compiler, HMI, saf stdlib ve yetkili
   alan adaptörlerine ayrıldı. AI/tensor/BPE ile dosya/CSV/JSONL kodu çekirdekten
   fiziksel olarak çıkarıldı; adaptör değerleri genel `HostObject` sınırını kullanıyor.
@@ -31,9 +32,43 @@
   düşerken iptal edilen yaşam döngüsü eklendi.
 - CI ve yayın iş akışlarındaki üçüncü taraf GitHub Actions bağımlılıkları
   değişmez commit özetlerine sabitlendi.
-- Düzeltme: önceki bir girdi deneysel GUI adaptörünün workspace ve CLI'dan
-  karantinaya alındığını söylüyordu; adaptör hâlâ `huma-cli` bağımlılığıdır ve
-  `ttf-parser` zinciri kök kilit dosyasındadır (bkz. DURUM_VE_YOL_HARITASI).
+- Deneysel `huma-stdlib-gui`, AI/NLP paketleri, gömülü ML dosyaları, bozuk
+  alan örnekleri, çekirdek ML yerleşikleri ve `Vektor`/`Matris` değer türleri
+  kaldırıldı.
+- Güvenlik: `cargo audit`'in raporladığı bağımlılık açıkları (`rustls`,
+  `quinn-proto`, `rustls-webpki`, `webpki-roots`, `h2` ve `rusqlite 0.44`
+  güncellemesi dahil) kapatıldı ve `Cargo.lock` temizlendi.
+- CLI ve geliştirici deneyimi: doğrudan dosya ve `-e` çalıştırma, kaynak
+  alıntılı/işaretçili/önerili tanılar, çok satırlı REPL, `huma kontrol`,
+  `huma biçimle` (`fmt`), `.beklenen`/`.hata` keşfi, `huma_modulleri/` atlama
+  ve `--izin` iletimi destekli `huma test`.
+- Paket yöneticisi: Türkçe konumlu manifest hataları, gereksiz `huma.json`
+  yeniden yazımının kaldırılması ve `HUMA_PAKET_KAYNAK_DIZINI` yerel kaynak
+  geçersiz kılması.
+- Dil ve çalışma zamanı: UTF-8 BOM desteği, `olsun`'suz atamanın kaldırılması,
+  yorumlayıcı modül bölünmesi, AST kopyalamanın azaltılması ve döngü güvenli
+  `Deger` eşitliği.
+- Günlük yerleşikler: `hata_fırlat`, `anahtarlar`, `değerler`, `anahtar_sil`,
+  `anahtar_var_mı`, `sırala`, `ters_çevir`, `konum`, `alt_metin`, `soldan_kırp`,
+  `sağdan_kırp`, `dizin_listele`, `dizin_mi`, `dizin_oluştur`, `dosya_sil` ve
+  `lib/` temizliği.
+- VM eşliği (`.hbc v5`): indeksli atama, doğal liste ekle/çıkar, sınıf/nesne
+  ve `her ... için` döngüsü derleniyor; dört diller arası benchmark iş yükü de
+  yorumlayıcı ve VM'de çalışıyor. Modül yükleme (`yükle`) hâlâ yorumlayıcıya
+  özgüdür.
+- HTTP ve SQLite: `huma-stdlib-net` sunucusu ayrı çok iş parçacıklı Tokio
+  çalışma zamanında sürülüyor (`güncelle`, `sil`, `durum_metin`, `kapat`,
+  `baslat_adres`, 405 desteği). `huma-stdlib-sqlite` parametreli sorguları
+  (`yürüt_parametreli`, `sorgula_parametreli`, `kapat`) destekliyor.
+- LSP ve VS Code: `CORE_BUILTINS` eşliği, geçerliliği test edilmiş hover
+  örnekleri, `documentSymbol`, sözcüksel `references`, temiz `exit` kapanışı ve
+  güncel `vscode-huma` dilbilgisi/sürümü.
+- Kalite ve belgeler: EBNF–parser eşlik testi (`aralık-döngüsü` düzeltmesi
+  dahil), `huma-perf` sıfır/eksik RSS reddi, `install.sh` SHA-256 ve Ed25519
+  doğrulaması, `ci.yml` içinde `www-site`/araç/`huma-lsp` hijyen kapıları,
+  `performance.yml`'nin `workflow_dispatch` + `ubuntu-latest`'e taşınması,
+  `examples/sqlite_notlar/` paketi, `www/site/` örnek ve belge güncellemeleri
+  ve eski `.agent/` karalama dosyalarının silinmesi.
 - Dil: değeri kullanılmayan çağrı-dışı ifade komutları, döngü dışındaki
   `devam`/`kır`, 200 düzeyi aşan iç içe geçme ve yeni satırda önceki ifadeye
   yapışan `yazdır`/`döndür`/`yükle`/`(`/`[` artık sözdizimi hatasıdır.
@@ -43,8 +78,6 @@
 - CLI: `huma test` `.beklenen`/`.hata` golden sözleşmesini uyguluyor;
   `--json` sürümlü tanı zarfı yazıyor; eksik dosya 2 koduyla, paket betiği alt
   sürecin koduyla çıkıyor; HTTP sunucusu varsayılan olarak 127.0.0.1'i dinliyor.
-- Güvenlik: `cargo audit`'in raporladığı 12 açık (rustls, quinn-proto,
-  rustls-webpki, webpki-roots, h2) kapatıldı.
 - Paket kurulumu geçerli Ed25519 imzasını varsayılan zorunluluk yaptı. İmzasız
   yerel geliştirme istisnası yalnız açık `--güvenilir` onayıyla çalışıyor ve
   kilit dosyasına ayrı provenans olarak kaydediliyor; native kodu açmıyor.
